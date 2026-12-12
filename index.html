@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Prompter">
+<meta name="apple-mobile-web-app-title" content="PelicanPrompter">
 <meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=3">
 <link rel="icon" type="image/png" href="icons/icon-192.png?v=3">
 <link rel="manifest" href="manifest.webmanifest">
-<title>Sprech-Prompter</title>
+<title>PelicanPrompter</title>
 <style>
   :root {
     --bg: #000; --fg: #f2f2f2; --dim: #5c5c5c; --accent: #5fd6c4; --acc: 95, 214, 196; --panel: #141414; --line: #2a2a2a;
@@ -141,7 +141,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">Sprech-Prompter <small>folgt deiner Stimme · v42</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v43</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -393,7 +393,7 @@
   $('bkSave').addEventListener('click', async () => {
     save();
     const d = new Date(), pad = n => String(n).padStart(2, '0');
-    const fname = 'Sprech-Prompter-Projekte-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+    const fname = 'PelicanPrompter-Projekte-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
     const json = JSON.stringify({ app: 'sprech-prompter', version: 1, saved: d.toISOString(), projects: P.list.map(x => ({ name: x.name, data: x.data })) }, null, 1);
     const file = new File([json], fname, { type: 'application/json' });
     const msg = t => { $('bkMsg').textContent = t; };
@@ -415,7 +415,7 @@
       const j = JSON.parse(await f.text());
       list = (j && Array.isArray(j.projects)) ? j.projects : null;
       if (!list || !list.length || !list.every(x => x && typeof x.name === 'string' && x.data && typeof x.data.text === 'string')) throw new Error('kein gültiges Backup');
-    } catch (err) { msg('Diese Datei ist keine Sicherung vom Sprech-Prompter.'); return; }
+    } catch (err) { msg('Diese Datei ist keine Sicherung vom PelicanPrompter.'); return; }
     save();
     const same = (a, b) => a.data.text === b.data.text;
     const fresh = list.filter(x => !P.list.some(y => same(x, y)));

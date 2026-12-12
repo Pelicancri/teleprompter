@@ -1,6 +1,6 @@
 {
-  "name": "Sprech-Prompter",
-  "short_name": "Prompter",
+  "name": "PelicanPrompter",
+  "short_name": "PelicanPrompter",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
