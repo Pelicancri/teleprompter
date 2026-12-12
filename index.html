@@ -80,16 +80,16 @@
   #savebox p { margin: 0 0 6px; color: #aaa; font-size: 14px; }
   #savebox button, #savebox a { display: block; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid #333; background: #262626; color: #eee; font-size: 16px; text-decoration: none; cursor: pointer; }
   #savebox .primary { background: var(--accent); color: #000; border: 0; font-weight: 700; }
-  /* Ringlicht: heller Rahmen rund um den Bildschirm */
-  #ringlight { position: absolute; inset: 0; pointer-events: none; z-index: 6; --rw: 0px; --rc: #fff6e6;
-    box-shadow: inset 0 0 0 var(--rw) var(--rc), inset 0 0 calc(var(--rw) * 1.6) calc(var(--rw) * 0.6) var(--rc); }
-  #ringlight.cool { --rc: #ffffff; }
-  /* Maximal: ganze Fläche leuchtet, Text dunkel */
-  #prompter.ringmax { --bg: #fff6e6; --fg: #111; --dim: #b3a894; --accent: #c45a00; color: var(--fg); }
-  #prompter.ringmax.cool { --bg: #ffffff; --dim: #a9b0ba; }
-  #prompter.ringmax #text { color: var(--fg); }
-  #prompter.ringmax .w.dir { color: #2a6db3; }
-  #prompter.ringmax #status { color: #555; }
+  /* Licht: ganze Fläche leuchtet in 3 Helligkeiten, Text bleibt dunkel */
+  #prompter.lit #text { color: var(--fg); }
+  #prompter.lit .w.dir { color: #1f5fa3; }
+  #prompter.lit #status { color: #333; }
+  #prompter.lit1 { --bg: #8f897d; --fg: #000; --dim: #5f5a51; --accent: #6b2600; }
+  #prompter.lit2 { --bg: #cdc5b6; --fg: #0a0a0a; --dim: #8a8273; --accent: #973f00; }
+  #prompter.lit3 { --bg: #fff6e6; --fg: #111;    --dim: #b3a894; --accent: #c45a00; }
+  #prompter.lit1.cool { --bg: #8e9196; --dim: #5c5f64; }
+  #prompter.lit2.cool { --bg: #ccd0d6; --dim: #868b93; }
+  #prompter.lit3.cool { --bg: #ffffff; --dim: #a9b0ba; }
   #ringBtn.on { background: #fff3e0; color: #000; border-color: #fff; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
@@ -166,12 +166,11 @@
     <button id="bigger" title="Größer">A+</button>
     <button id="narrow" title="Text schmaler (mehr Rand)">→|←</button>
     <button id="wide" title="Text breiter (weniger Rand)">←|→</button>
-    <button id="ringBtn" title="Ringlicht: aus / schwach / mittel / stark">◯ Licht</button>
+    <button id="ringBtn" title="Licht: aus / Stufe 1 / 2 / 3">◯ Licht</button>
     <button id="flip" title="Spiegeln">⇋</button>
   </div>
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
-  <div id="ringlight" hidden></div>
   <div id="pvwrap" hidden><video id="preview" muted playsinline autoplay></video><div class="hint">ziehen · tippen = klein</div></div>
   <div id="savebox" hidden>
     <div class="card">
@@ -198,6 +197,7 @@
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
   if (!['de', 'en', 'mixed'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
+  if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
@@ -233,20 +233,16 @@
     $('text').classList.toggle('mirror', !!S.mirror);
     applyRing();
   }
-  const RING_LEVELS = [0, 5, 10, 17, 6];   // Rahmenbreite in % der kürzeren Bildschirmseite; letzte Stufe = maximal (ganze Fläche hell)
-  const RING_NAMES = ['aus', 'schwach', 'mittel', 'stark', 'maximal'];
-  const RING_MAX = 4;
+  const RING_NAMES = ['aus', 'Stufe 1 (dezent)', 'Stufe 2 (mittel)', 'Stufe 3 (hell)'];
+  const RING_STEPS = 3;
   function applyRing() {
-    const r = $('ringlight'); if (!r) return;
-    const lvl = RING_LEVELS[S.ring] || 0, isMax = S.ring === RING_MAX;
-    r.hidden = !lvl || isMax;                 // bei „maximal“ leuchtet die ganze Fläche, kein Rahmen nötig
-    r.style.setProperty('--rw', lvl + 'vmin');
-    $('prompter').style.setProperty('--ri', isMax ? '0px' : (lvl * 1.05) + 'vmin');
-    r.classList.toggle('cool', S.ringColor === 'cool');
-    $('prompter').classList.toggle('ringmax', S.ring === RING_MAX);
-    $('prompter').classList.toggle('cool', S.ringColor === 'cool');
+    const pr = $('prompter'); if (!pr) return;
+    const lvl = S.ring || 0;
+    pr.classList.toggle('lit', lvl > 0);
+    for (let i = 1; i <= RING_STEPS; i++) pr.classList.toggle('lit' + i, lvl === i);
+    pr.classList.toggle('cool', S.ringColor === 'cool');
     const b = $('ringBtn');
-    if (b) { b.classList.toggle('on', !!lvl); b.textContent = lvl ? (S.ring === RING_MAX ? '☀ Licht max' : '◉ Licht ' + S.ring) : '◯ Licht'; }
+    if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '☀ Licht ' + lvl : '◯ Licht'; }
   }
   applyStyle();
 
@@ -769,7 +765,7 @@
     if (!listening && !autoRun) setStatus('\u200ETextbreite ' + S.width + ' %\u200E');
   }
   $('ringBtn').onclick = () => {
-    S.ring = ((S.ring || 0) + 1) % RING_LEVELS.length; applyRing(); save();
+    S.ring = ((S.ring || 0) + 1) % (RING_STEPS + 1); applyRing(); save();
     if (!listening && !autoRun) setStatus('Ringlicht: ' + RING_NAMES[S.ring] + (S.ring ? ' – Tipp: Bildschirmhelligkeit auf Maximum stellen' : ''));
   };
   $('narrow').onclick = () => setWidth(S.width - 8);
