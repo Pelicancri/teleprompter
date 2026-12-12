@@ -80,16 +80,9 @@
   #savebox p { margin: 0 0 6px; color: #aaa; font-size: 14px; }
   #savebox button, #savebox a { display: block; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid #333; background: #262626; color: #eee; font-size: 16px; text-decoration: none; cursor: pointer; }
   #savebox .primary { background: var(--accent); color: #000; border: 0; font-weight: 700; }
-  /* Licht: ganze Fläche leuchtet in 3 Helligkeiten, Text bleibt dunkel */
-  #prompter.lit #text { color: var(--fg); }
-  #prompter.lit .w.dir { color: #1f5fa3; }
-  #prompter.lit #status { color: #333; }
-  #prompter.lit1 { --bg: #8f897d; --fg: #000; --dim: #5f5a51; --accent: #6b2600; }
-  #prompter.lit2 { --bg: #cdc5b6; --fg: #0a0a0a; --dim: #8a8273; --accent: #973f00; }
-  #prompter.lit3 { --bg: #fff6e6; --fg: #111;    --dim: #b3a894; --accent: #c45a00; }
-  #prompter.lit1.cool { --bg: #8e9196; --dim: #5c5f64; }
-  #prompter.lit2.cool { --bg: #ccd0d6; --dim: #868b93; }
-  #prompter.lit3.cool { --bg: #ffffff; --dim: #a9b0ba; }
+  /* Ringlicht: Leuchtrahmen rund um den Bildschirm, Mitte bleibt dunkel */
+  #ringlight { position: absolute; inset: 0; pointer-events: none; z-index: 6; --rw: 10vmin; --rc: #fff6e6;
+    box-shadow: inset 0 0 0 var(--rw) var(--rc), inset 0 0 calc(var(--rw) * .35) calc(var(--rw) * 1.05) var(--rc); }
   #ringBtn.on { background: #fff3e0; color: #000; border-color: #fff; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
@@ -138,6 +131,9 @@
         <option value="back">Hinten</option>
       </select>
     </label>
+    <label>Ringlicht-Breite <span class="val" id="ringWVal"></span>
+      <input type="range" id="ringWidth" min="4" max="22" step="1">
+    </label>
     <label>Ringlicht-Farbe
       <select id="ringColor">
         <option value="warm">Warmweiß</option>
@@ -171,6 +167,7 @@
   </div>
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
+  <div id="ringlight" hidden></div>
   <div id="pvwrap" hidden><video id="preview" muted playsinline autoplay></video><div class="hint">ziehen · tippen = klein</div></div>
   <div id="savebox" hidden>
     <div class="card">
@@ -191,7 +188,7 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 10, font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
@@ -201,7 +198,7 @@
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
-  const fields = ['mode', 'lang', 'engine', 'camera', 'ringColor', 'font', 'width', 'readline', 'speed'];
+  const fields = ['mode', 'lang', 'engine', 'camera', 'ringColor', 'ringWidth', 'font', 'width', 'readline', 'speed'];
   const TEXT_FIELDS = ['mode', 'lang', 'engine', 'camera', 'ringColor'];
   $('script').value = S.text;
   fields.forEach(f => { $(f).value = S[f]; });
@@ -213,6 +210,7 @@
     $('widthVal').textContent = S.width + ' %';
     $('lineVal').textContent = S.readline + ' %';
     $('speedVal').textContent = S.speed + ' px/s';
+    $('ringWVal').textContent = S.ringWidth + ' %';
   }
   showVals();
   $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
@@ -235,14 +233,16 @@
   }
   const RING_NAMES = ['aus', 'Stufe 1 (dezent)', 'Stufe 2 (mittel)', 'Stufe 3 (hell)'];
   const RING_STEPS = 3;
+  const RING_COLORS = { warm: ['#7a7368', '#c2b9a8', '#fff6e6'], cool: ['#74777c', '#babec5', '#ffffff'] };
   function applyRing() {
-    const pr = $('prompter'); if (!pr) return;
+    const r = $('ringlight'), pr = $('prompter'); if (!r || !pr) return;
     const lvl = S.ring || 0;
-    pr.classList.toggle('lit', lvl > 0);
-    for (let i = 1; i <= RING_STEPS; i++) pr.classList.toggle('lit' + i, lvl === i);
-    pr.classList.toggle('cool', S.ringColor === 'cool');
+    r.hidden = !lvl;
+    r.style.setProperty('--rw', S.ringWidth + 'vmin');
+    if (lvl) r.style.setProperty('--rc', RING_COLORS[S.ringColor === 'cool' ? 'cool' : 'warm'][lvl - 1]);
+    pr.style.setProperty('--ri', lvl ? (S.ringWidth * 1.25) + 'vmin' : '0px');   // Inhalt rückt nach innen
     const b = $('ringBtn');
-    if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '☀ Licht ' + lvl : '◯ Licht'; }
+    if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '◉ Licht ' + lvl : '◯ Licht'; }
   }
   applyStyle();
 
@@ -766,7 +766,7 @@
   }
   $('ringBtn').onclick = () => {
     S.ring = ((S.ring || 0) + 1) % (RING_STEPS + 1); applyRing(); save();
-    if (!listening && !autoRun) setStatus('Ringlicht: ' + RING_NAMES[S.ring] + (S.ring ? ' – Tipp: Bildschirmhelligkeit auf Maximum stellen' : ''));
+    if (!listening && !autoRun) setStatus('Ringlicht: ' + RING_NAMES[S.ring] + (S.ring ? ' – Tipp: Bildschirmhelligkeit auf Maximum' : ''));
   };
   $('narrow').onclick = () => setWidth(S.width - 8);
   $('wide').onclick = () => setWidth(S.width + 8);
