@@ -623,7 +623,7 @@
       const { done, value } = await reader.read(); if (done) break;
       chunks.push(value); got += value.length;
       setStatus('Lade Sprachmodell (' + LNAME[lang] + ', einmalig) … ' +
-        (total ? Math.round(100 * got / total) + ' %' : Math.round(got / 1e6) + ' MB'), false, true);
+        (total ? Math.round(100 * got / total) + ' %' : Math.round(got / 1e6) + ' MB'), false, 'info');
     }
     const blob = new Blob(chunks, { type: 'application/gzip' });
     try { if (cache) await cache.put(url, new Response(blob)); } catch {}
@@ -730,7 +730,7 @@
         if (audioCtx) audioCtx.resume().catch(() => {});
         audioBlocked = 1;
         setStatus('Der Browser liefert kein Audio. Klicke auf „OK“, um es noch einmal zu versuchen.' + audioDiag(), false, true);
-      } else if (audioStats.peak < 0.0005) {
+      } else if (audioStats.peak < 0.0005 && !/iPhone|iPad|Android/.test(navigator.userAgent)) {
         setStatus('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.' + audioDiag(), false, true);
       }
     }, 6000);
