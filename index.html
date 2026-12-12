@@ -29,6 +29,7 @@
   #fmtbar { display: flex; gap: 8px; margin-bottom: -6px; }
   #fmtbar button { min-width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 17px; cursor: pointer; }
   #fmtbar button:active { background: #333; }
+  #fmtbar .kw { background: rgba(255,196,0,.35); font-size: 14px; padding: 0 10px; }
   #fmtbar .fb { font-weight: 900; } #fmtbar .fi { font-style: italic; font-family: Georgia, serif; } #fmtbar .fs { text-decoration: line-through; }
   #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -52,6 +53,11 @@
   .w.read { color: var(--dim); }
   .w.cur { color: var(--accent); }
   .w.fb { font-weight: 900; }
+  .w.kw { background: rgba(255, 196, 0, .28); color: #fff; padding: 0 .08em; }
+  .w.kw.read { background: rgba(255, 196, 0, .12); }
+  .w.kw.cur { color: var(--accent); }
+  .kwgap { background: rgba(255, 196, 0, .28); }
+  .w.kw.read + .kwgap { background: rgba(255, 196, 0, .12); }
   .w.fi { font-style: italic; }
   .w.fs { text-decoration: line-through; text-decoration-thickness: .07em; }
   .w.dir { color: #6fa8dc; font-style: italic; font-weight: 400; font-size: .7em; }
@@ -110,10 +116,11 @@
     <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
     <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
     <button type="button" class="fs" data-m="~~" title="Durchgestrichen (⌘⇧X)">S</button>
+    <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin">Schlüsselwort</button>
     <span>Text markieren, dann tippen</span>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
-  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~ – im Prompter erscheint sie ohne Sternchen; Durchgestrichenes wird beim Mitlesen übersprungen.</p>
+  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin.</p>
   <div class="settings">
     <label>Modus
       <select id="mode">
@@ -268,6 +275,7 @@
     if (k === 'b' && !e.shiftKey) { e.preventDefault(); toggleFmt('**'); }
     else if (k === 'i' && !e.shiftKey) { e.preventDefault(); toggleFmt('*'); }
     else if (k === 'x' && e.shiftKey) { e.preventDefault(); toggleFmt('~~'); }
+    else if (k === 'k' && !e.shiftKey) { e.preventDefault(); toggleFmt('=='); }
   });
   fields.forEach(f => $(f).addEventListener('input', e => {
     S[f] = TEXT_FIELDS.includes(f) ? e.target.value : Number(e.target.value);
@@ -328,30 +336,33 @@
   let tokSpan = [];    // tokens[i] -> span index
   let tokBreak = [];   // tokens[i] beginnt einen Absatz
   let pos = 0;         // index into tokens: next word to be spoken
+  let kwGroups = [];   // Schlüsselwörter: [{start, end}] Token-Bereiche
 
   function build() {
     const box = $('text');
     box.innerHTML = '';
-    spans = []; tokens = []; tokSpan = []; tokBreak = [];
+    spans = []; tokens = []; tokSpan = []; tokBreak = []; kwGroups = []; let kwGroup = 0;
     let inDir = false;
     S.text.split(/\n\s*\n|\n/).forEach(par => {
       if (!par.trim()) return;
       const p = document.createElement('p');
       let first = true;
-      const fmt = { fb: false, fi: false, fs: false };   // **fett**, *kursiv*, ~~durch~~ (pro Absatz)
+      const fmt = { fb: false, fi: false, fs: false, kw: false };   // **fett**, *kursiv*, ~~durch~~ (pro Absatz)
       par.split(/\s+/).filter(Boolean).forEach(raw => {
         let word = raw, lead = '', trail = '';
-        const m1 = word.match(/^[„"'“‚(«»]+/); if (m1 && /^[„"'“‚(«»]+[*~]/.test(word)) { lead = m1[0]; word = word.slice(lead.length); }
+        const m1 = word.match(/^[„"'“‚(«»]+/); if (m1 && /^[„"'“‚(«»]+[*~=]/.test(word)) { lead = m1[0]; word = word.slice(lead.length); }
         for (;;) {   // öffnende Marken
-          if (word.startsWith('**')) { fmt.fb = true; word = word.slice(2); }
+          if (word.startsWith('==')) { fmt.kw = true; kwGroup++; word = word.slice(2); }
+          else if (word.startsWith('**')) { fmt.fb = true; word = word.slice(2); }
           else if (word.startsWith('~~')) { fmt.fs = true; word = word.slice(2); }
           else if (word.startsWith('*')) { fmt.fi = true; word = word.slice(1); }
           else break;
         }
-        const m2 = word.match(/[.,;:!?…"'“”‘’)»«]+$/); if (m2 && /[*~][.,;:!?…"'“”‘’)»«]+$/.test(word)) { trail = m2[0]; word = word.slice(0, -trail.length); }
-        const close = { fb: false, fi: false, fs: false };
+        const m2 = word.match(/[.,;:!?…"'“”‘’)»«]+$/); if (m2 && /[*~=][.,;:!?…"'“”‘’)»«]+$/.test(word)) { trail = m2[0]; word = word.slice(0, -trail.length); }
+        const close = { fb: false, fi: false, fs: false, kw: false };
         for (;;) {   // schließende Marken
-          if (word.endsWith('**') && word.length >= 2) { close.fb = true; word = word.slice(0, -2); }
+          if (word.endsWith('==') && word.length >= 2) { close.kw = true; word = word.slice(0, -2); }
+          else if (word.endsWith('**') && word.length >= 2) { close.fb = true; word = word.slice(0, -2); }
           else if (word.endsWith('~~') && word.length >= 2) { close.fs = true; word = word.slice(0, -2); }
           else if (word.endsWith('*')) { close.fi = true; word = word.slice(0, -1); }
           else break;
@@ -371,10 +382,13 @@
         const n = norm(word);
         if (isDir) s.classList.add('dir');
         else if (n && !cls.includes('fs')) { s.dataset.t = tokens.length;   // durchgestrichen = nicht mitlesen
+          if (cls.includes('kw')) { const g = kwGroups[kwGroups.length - 1]; if (g && g.id === kwGroup && g.end === tokens.length - 1) g.end++; else kwGroups.push({ id: kwGroup, start: tokens.length, end: tokens.length }); }
  tokens.push(n); tokSpan.push(spans.length); tokBreak.push(first); first = false; }
         s.dataset.s = spans.length;
         spans.push(s);
-        p.appendChild(s); p.appendChild(document.createTextNode(' '));
+        p.appendChild(s);
+        if (cls.includes('kw') && fmt.kw) { const g = document.createElement('span'); g.className = 'kwgap'; g.textContent = ' '; p.appendChild(g); }
+        else p.appendChild(document.createTextNode(' '));
       });
       box.appendChild(p);
     });
@@ -472,7 +486,24 @@
       $('heard').classList.remove('msg');
       if (!strict) $('heard').textContent = '‎' + raw.slice(-12).join(' ');
     }
+    if (keywordJump(words)) return;
     follow(words, strict);
+  }
+  // Schlüsselwort gesagt → direkt dorthin springen (vorwärts, beliebig weit)
+  function keywordJump(words) {
+    if (!kwGroups.length || !words.length) return false;
+    let hit = null;
+    for (const g of kwGroups) {
+      if (g.end < pos) continue;                  // schon vorbei
+      const L = g.end - g.start + 1;
+      if (L > words.length) continue;
+      let ok = true;
+      for (let k = 0; k < L && ok; k++) ok = sim(words[words.length - L + k], tokens[g.start + k]) >= 0.8;
+      if (ok) { hit = g; break; }                  // erstes passendes vor uns
+    }
+    if (!hit || hit.end + 1 <= pos) return false;
+    setPos(hit.end + 1);
+    return true;
   }
   window.__simulate = handleTranscript;           // zum Testen
   window.__pos = () => pos;
