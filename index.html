@@ -484,6 +484,7 @@
       if (old && old !== st) old.getTracks().forEach(t => t.stop());
       media = st; mediaHasVideo = !!withVideo;
       if (procNode && audioCtx) connectSource();      // laufende Erkennung auf neuen Stream umhängen
+      if (fb) { stopFallback(); startFallback(); }
       return st;
     })();
     streamPending.finally(() => { streamPending = null; }).catch(() => {});
@@ -556,7 +557,9 @@
 
   async function startVosk() {
     // Mikrofon + Audio direkt im Tipp-Ereignis anfordern (iOS verlangt das)
-    const ctxReady = primeAudio();
+    // Firefox: Live-Audio (AudioContext) ist auf manchen Macs defekt und blockiert dann alles → direkt Ersatzweg
+    const useFb = /Firefox\//.test(navigator.userAgent) && fallbackPossible();
+    const ctxReady = useFb ? Promise.resolve() : primeAudio();
     try {
       await getStream(recording);
     } catch (e) {
@@ -566,7 +569,7 @@
     }
     // Firefox/Desktop: resume() kann ewig hängen → nicht blockieren, nur kurz warten und erneut anstoßen
     await Promise.race([ctxReady.catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
-    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+    if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
     if (!listening) { stopAudio(); return; }
     const langs = neededLangs();
     try { await ensureModels(langs); }
@@ -574,7 +577,7 @@
     if (!listening) { stopAudio(); return; }
 
     recognizers = langs.map(lang => {
-      const r = { lang, rec: new models[lang].KaldiRecognizer(audioCtx.sampleRate), finalWords: [] };
+      const r = { lang, rec: new models[lang].KaldiRecognizer(audioCtx ? audioCtx.sampleRate : 48000), finalWords: [] };
       r.rec.on('result', msg => {
         const t = (msg.result && msg.result.text) || '';
         if (t) { r.finalWords = r.finalWords.concat(t.split(/\s+/)).slice(-20); handleTranscript(r.finalWords.join(' '), lang); }
@@ -585,6 +588,13 @@
       });
       return r;
     });
+    setStatus('Hört zu … (' + langLabel(langs) + ')', true);
+    startMicCheck();
+    if (useFb) startFallback(); else wireAudio();
+  }
+  function wireAudio() {
+    if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} }
+    if (sinkNode) { try { sinkNode.disconnect(); } catch {} }
     procNode = audioCtx.createScriptProcessor(4096, 1, 1);
     procNode.onaudioprocess = ev => {
       if (!listening || !recognizers.length) return;
@@ -597,40 +607,156 @@
     sinkNode = audioCtx.createGain(); sinkNode.gain.value = 0;
     procNode.connect(sinkNode); sinkNode.connect(audioCtx.destination);
     connectSource();
-    setStatus('Hört zu … (' + langLabel(langs) + ')', true);
+  }
+  function audioDiag() {
+    const t = media && media.getAudioTracks()[0];
+    return ' [Diagnose: Audio ' + (audioCtx ? audioCtx.state + ' ' + audioCtx.sampleRate + ' Hz' : '–') +
+      (fb ? ', Ersatzmodus' : '') + ', Pakete ' + audioStats.chunks + ', Pegel ' + audioStats.peak.toFixed(4) +
+      ', Mikro ' + (t ? (t.readyState + (t.muted ? ' stumm' : '') + (t.enabled ? '' : ' aus') + ', „' + (t.label || '?') + '“') : 'keins') + ']';
+  }
+  window.__diag = audioDiag;
+  function startMicCheck() {
     // Selbsttest: kommt überhaupt Ton an?
     audioStats.chunks = 0; audioStats.peak = 0;
-    clearTimeout(micCheckTimer);
+    clearTimeout(micCheckTimer); clearTimeout(micCheckTimer2);
+    stopFallback();
     micCheckTimer = setTimeout(() => {
+      // Live-Audio läuft nicht (z. B. Firefox am Mac) → Ersatzweg über Aufnahme-Schnipsel
+      if (!listening || S.engine !== 'vosk' || audioStats.chunks || !audioCtx || audioCtx.state === 'running') return;
+      if (startFallback()) setStatus('Hört zu … (Ersatzmodus)', true);
+    }, 2000);
+    micCheckTimer2 = setTimeout(() => {
       if (!listening || S.engine !== 'vosk') return;
       if (!audioStats.chunks) {
-        audioCtx.resume().catch(() => {});
+        if (audioCtx) audioCtx.resume().catch(() => {});
         audioBlocked = 1;
-        setStatus('Der Browser hält das Audio noch an. Klicke auf „OK“, um es freizugeben.', false, true);
+        setStatus('Der Browser liefert kein Audio. Klicke auf „OK“, um es noch einmal zu versuchen.' + audioDiag(), false, true);
       } else if (audioStats.peak < 0.0005) {
-        setStatus('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.', false, true);
+        setStatus('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.' + audioDiag(), false, true);
       }
-    }, 5000);
+    }, 6000);
   }
-  let micCheckTimer = null, audioBlocked = 0;
+  let micCheckTimer = null, micCheckTimer2 = null, audioBlocked = 0;
+
+  // ---- Ersatzweg (Firefox am Mac u. a.): Live-Audio läuft nicht → durchgehende Opus-Aufnahme (MediaRecorder),
+  //      Ogg-Seiten selbst zerlegen und mit WebCodecs (AudioDecoder) dekodieren → Spracherkennung
+  let fb = null;
+  const fbDbg = window.__fbdbg = { bytes: 0, pages: 0, pkts: 0, dec: 0, err: '' };
+  function fallbackPossible() {
+    return !!(window.MediaRecorder && window.AudioDecoder && MediaRecorder.isTypeSupported('audio/ogg;codecs=opus'));
+  }
+  function startFallback() {
+    if (fb || !media || !fallbackPossible()) return false;
+    // hängendes Live-Audiosystem komplett abbauen
+    if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} procNode = null; }
+    if (sinkNode) { try { sinkNode.disconnect(); } catch {} sinkNode = null; }
+    if (srcNode) { try { srcNode.disconnect(); } catch {} srcNode = null; }
+    if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+    const cur = fb = { rec: null, dec: null, own: null, stopped: false, buf: new Uint8Array(0), pkt: [], head: false, ts: 0, queue: Promise.resolve() };
+    const feed = (f32, rate) => {
+      audioStats.chunks++;
+      let pk = 0; for (let i = 0; i < f32.length; i += 8) { const v = Math.abs(f32[i]); if (v > pk) pk = v; }
+      if (pk > audioStats.peak) audioStats.peak = pk;
+      if (!cur.stopped && listening) recognizers.forEach(x => { try { x.rec.acceptWaveformFloat(f32, rate); } catch (err) { audioStats.err = String(err); } });
+    };
+    const onPacket = p => {
+      fbDbg.pkts++;
+      if (!cur.dec) {   // erstes Paket = OpusHead
+        if (String.fromCharCode(...p.subarray(0, 8)) !== 'OpusHead') return;
+        const ch = p[9];
+        cur.dec = new AudioDecoder({
+          output: ad => {
+            const n = ad.numberOfFrames, f = new Float32Array(n);
+            try { ad.copyTo(f, { planeIndex: 0, format: 'f32-planar' }); } catch { try { ad.copyTo(f, { planeIndex: 0 }); } catch (e) { fbDbg.err = String(e); } }
+            const rate = ad.sampleRate; ad.close(); fbDbg.dec++; feed(f, rate);
+          },
+          error: e => { fbDbg.err = String(e); }
+        });
+        cur.dec.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: ch || 1, description: p.slice() });
+        return;
+      }
+      if (!cur.head) { cur.head = true; return; }   // zweites Paket = OpusTags
+      cur.dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: cur.ts, data: p }));
+      cur.ts += 20000;
+    };
+    const parse = () => {   // vollständige Ogg-Seiten herausschneiden, Pakete zusammensetzen
+      let b = cur.buf, o = 0;
+      while (b.length - o >= 27) {
+        if (b[o] !== 0x4F || b[o + 1] !== 0x67 || b[o + 2] !== 0x67 || b[o + 3] !== 0x53) { o++; continue; }
+        const nseg = b[o + 26]; if (b.length - o < 27 + nseg) break;
+        let len = 0; for (let i = 0; i < nseg; i++) len += b[o + 27 + i];
+        if (b.length - o < 27 + nseg + len) break;
+        let q = o + 27 + nseg; fbDbg.pages++;
+        for (let i = 0; i < nseg; i++) {
+          const l = b[o + 27 + i];
+          cur.pkt.push(b.subarray(q, q + l)); q += l;
+          if (l < 255) {
+            const tot = cur.pkt.reduce((n, x) => n + x.length, 0), pk = new Uint8Array(tot);
+            let w = 0; cur.pkt.forEach(x => { pk.set(x, w); w += x.length; }); cur.pkt = [];
+            if (tot) try { onPacket(pk); } catch (e) { fbDbg.err = String(e); }
+          }
+        }
+        cur.pkt = cur.pkt.map(x => x.slice());   // angefangene Pakete kopieren, Puffer wird gekürzt
+        o = q;
+      }
+      cur.buf = b.slice(o);
+    };
+    const run = st => {
+      if (cur.stopped) { st.getTracks().forEach(t => t.stop()); return; }
+      cur.own = st;
+      const r = new MediaRecorder(st, { mimeType: 'audio/ogg;codecs=opus' });
+      r.ondataavailable = ev => {
+        if (!ev.data || !ev.data.size || cur.stopped) return;
+        cur.queue = cur.queue.then(async () => {
+          const add = new Uint8Array(await ev.data.arrayBuffer()); fbDbg.bytes += add.length;
+          const nb = new Uint8Array(cur.buf.length + add.length); nb.set(cur.buf); nb.set(add, cur.buf.length); cur.buf = nb;
+          parse();
+        }).catch(e => { fbDbg.err = String(e); });
+      };
+      r.start(200);
+      cur.rec = r;
+    };
+    // frischer Mikrofon-Stream (der alte hängt am blockierten Audiosystem)
+    navigator.mediaDevices.getUserMedia({ audio: AUDIO_C }).then(run, () => run(new MediaStream(media.getAudioTracks())));
+    return true;
+  }
+  function stopFallback() {
+    if (!fb) return;
+    const cur = fb; fb = null; cur.stopped = true;
+    try { cur.rec && cur.rec.state !== 'inactive' && cur.rec.stop(); } catch {}
+    try { cur.dec && cur.dec.state !== 'closed' && cur.dec.close(); } catch {}
+    if (cur.own) cur.own.getTracks().forEach(t => t.stop());
+  }
+
   // Jeder Klick/Tastendruck während des Zuhörens gibt angehaltenes Audio frei (Firefox, Chrome am Desktop)
   function unlockAudio() {
     if (!audioCtx || !listening) return;
-    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+    if (audioCtx.state !== 'running') {
+      audioCtx.resume().catch(() => {});
+      if (audioBlocked && media && recognizers.length) {
+        try {   // frisches Audiosystem direkt im Klick starten (Firefox)
+          const AC = window.AudioContext || window.webkitAudioContext;
+          const old = audioCtx, fresh = new AC({ sampleRate: old.sampleRate });
+          fresh.resume().catch(() => {});
+          audioCtx = fresh; wireAudio(); old.close().catch(() => {});
+        } catch (e) { audioStats.err = String(e); }
+      }
+    }
     if (audioBlocked === 1) {
       audioBlocked = 2; const before = audioStats.chunks;
       setTimeout(() => {
         if (!listening) return;
         if (audioStats.chunks > before) { audioBlocked = 0; setStatus('Hört zu …', true); return; }
-        setStatus(/Firefox/.test(navigator.userAgent)
+        setStatus((/Firefox/.test(navigator.userAgent)
           ? 'Firefox blockiert das Audio. Links in der Adresszeile aufs Symbol (Schloss/Zahnrad) klicken → „Automatische Wiedergabe“ → „Audio und Video erlauben“, dann die Seite neu laden. Alternativ Safari oder Chrome nutzen.'
-          : 'Der Browser blockiert das Audio. In den Website-Einstellungen „Ton/Autoplay erlauben“, dann die Seite neu laden.', false, true);
+          : 'Der Browser blockiert das Audio. In den Website-Einstellungen „Ton/Autoplay erlauben“, dann die Seite neu laden.') + audioDiag(), false, true);
       }, 2500);
     }
   }
   document.addEventListener('pointerdown', unlockAudio, true);
   document.addEventListener('keydown', unlockAudio, true);
   function stopAudio() {
+    stopFallback(); clearTimeout(micCheckTimer); clearTimeout(micCheckTimer2);
     if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} procNode = null; }
     if (sinkNode) { try { sinkNode.disconnect(); } catch {} sinkNode = null; }
     if (srcNode) { try { srcNode.disconnect(); } catch {} srcNode = null; }
