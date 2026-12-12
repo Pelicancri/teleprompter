@@ -8,13 +8,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Prompter">
 <meta name="theme-color" content="#000000">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=3">
+<link rel="icon" type="image/png" href="icons/icon-192.png?v=3">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Sprech-Prompter</title>
 <style>
   :root {
-    --bg: #000; --fg: #f2f2f2; --dim: #5c5c5c; --accent: #ffd23f; --panel: #141414; --line: #2a2a2a;
+    --bg: #000; --fg: #f2f2f2; --dim: #5c5c5c; --accent: #5fd6c4; --acc: 95, 214, 196; --panel: #141414; --line: #2a2a2a;
     --font: 44px; --width: 92%; --readline: 30%;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -32,14 +32,22 @@
   #fmtbar { display: flex; gap: 8px; margin: -6px -16px -6px; padding: 8px 16px; position: sticky; top: 0; z-index: 10; background: var(--bg, #000); }
   #fmtbar button { min-width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 17px; cursor: pointer; }
   #fmtbar button:active { background: #333; }
-  #fmtbar .kw { background: rgba(255,196,0,.35); }
+  #fmtbar .kw { background: rgba(var(--acc), .35); }
   #fmtbar .fb { font-weight: 900; } #fmtbar .fi { font-style: italic; font-family: Georgia, serif; } #fmtbar .fs { text-decoration: line-through; }
   #fmtbar.kbd { position: fixed; left: 0; right: 0; top: 0; margin: 0; z-index: 50; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #111; }
   #fmtspace { height: 0; }
   #projbar { display: flex; gap: 8px; align-items: center; }
   #projbar select { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 16px; padding: 0 10px; }
   #projbar button { height: 40px; min-width: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; padding: 0 10px; cursor: pointer; }
-  #script { scroll-margin-top: 70px; }
+  h1 .pelican { width: 1.5em; height: 1.5em; vertical-align: -0.38em; margin-right: 6px; }
+  #script { scroll-margin-top: 70px; caret-color: var(--accent); }
+  #script:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--acc), .25); }
+  select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: rgba(var(--acc), .45); color: #fff; }
+  #accentRow { display: flex; gap: 10px; }
+  #accentRow button { flex: 1; height: 44px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #accentRow button i { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+  #accentRow button.on { border-color: var(--accent); }
   #fmtbar.kbd span { display: none; }
   #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -77,17 +85,17 @@
   .w.read { color: var(--dim); }
   .w.cur { color: var(--accent); }
   .w.fb { font-weight: 900; }
-  .w.kw { background: rgba(255, 196, 0, .28); color: #fff; padding: 0 .08em; }
-  .w.kw.read { background: rgba(255, 196, 0, .12); }
+  .w.kw { background: rgba(var(--acc), .28); color: #fff; padding: 0 .08em; }
+  .w.kw.read { background: rgba(var(--acc), .12); }
   .w.kw.cur { color: var(--accent); }
-  .kwgap { background: rgba(255, 196, 0, .28); }
-  .w.kw.read + .kwgap { background: rgba(255, 196, 0, .12); }
+  .kwgap { background: rgba(var(--acc), .28); }
+  .w.kw.read + .kwgap { background: rgba(var(--acc), .12); }
   .w.fi { font-style: italic; }
   .w.fs { text-decoration: line-through; text-decoration-thickness: .07em; }
   .w.dir { color: #6fa8dc; font-style: italic; font-weight: 400; font-size: .7em; }
   #marker { position: absolute; left: var(--ri); right: var(--ri); top: calc(var(--ri) + (100% - 2 * var(--ri)) * var(--rln, .3)); height: 0; pointer-events: none; }
   #marker::before { content: ""; position: absolute; left: 0; top: -14px; border: 14px solid transparent; border-left: 18px solid var(--accent); opacity: .85; }
-  #marker::after { content: ""; position: absolute; left: 22px; right: 0; top: 0; border-top: 1px dashed rgba(255,210,63,.25); }
+  #marker::after { content: ""; position: absolute; left: 22px; right: 0; top: 0; border-top: 1px dashed rgba(var(--acc), .25); }
   .fade-top, .fade-bot { position: absolute; left: var(--ri); right: var(--ri); pointer-events: none; }
   .fade-top { margin-top: var(--ri); } .fade-bot { margin-bottom: var(--ri); }
   .fade-top { top: 0; height: 14%; background: linear-gradient(var(--bg), transparent); }
@@ -135,7 +143,7 @@
 <body>
 
 <section id="editor">
-  <h1>Sprech-Prompter <small>folgt deiner Stimme · v40</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">Sprech-Prompter <small>folgt deiner Stimme · v41</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -154,6 +162,13 @@
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
   <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin.</p>
   <div class="settings">
+    <label>Farbe
+      <div id="accentRow">
+        <button type="button" data-acc="tuerkis"><i style="background:#5fd6c4"></i>Türkis</button>
+        <button type="button" data-acc="mint"><i style="background:#a8e6b8"></i>Pastellgrün</button>
+        <button type="button" data-acc="gelb"><i style="background:#ffd23f"></i>Gelb</button>
+      </div>
+    </label>
     <label>Modus
       <select id="mode">
         <option value="voice">Stimme folgen (Spracherkennung)</option>
@@ -270,6 +285,17 @@
     if (q.has('t1')) ['hdrring', 'ringlight'].forEach(id => { const e = $(id); if (e) e.remove(); });
     if (q.has('t2')) { const e = $('alert'); if (e) e.remove(); } }
   const STORE = 'sprechprompter.v1';
+  // Akzentfarbe (gilt für die ganze App, nicht pro Projekt)
+  const ACCENTS = { tuerkis: ['#5fd6c4', '95, 214, 196'], mint: ['#a8e6b8', '168, 230, 184'], gelb: ['#ffd23f', '255, 196, 0'] };
+  function applyAccent(k) {
+    if (!ACCENTS[k]) k = 'tuerkis';
+    const r = document.documentElement.style;
+    r.setProperty('--accent', ACCENTS[k][0]); r.setProperty('--acc', ACCENTS[k][1]);
+    document.querySelectorAll('#accentRow button').forEach(b => b.classList.toggle('on', b.dataset.acc === k));
+    try { localStorage.setItem(STORE + '.accent', k); } catch {}
+  }
+  document.querySelectorAll('#accentRow button').forEach(b => b.addEventListener('click', e => { e.preventDefault(); applyAccent(b.dataset.acc); }));
+  applyAccent((() => { try { return localStorage.getItem(STORE + '.accent'); } catch { return null; } })());
   // eigenes Fenster statt prompt()/confirm() – die blockiert das iPhone teils (v. a. als Home-Bildschirm-App)
   function dialog(text, value, yesLabel) {
     return new Promise(resolve => {
