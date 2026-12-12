@@ -85,6 +85,8 @@
   /* Innenfläche mit runden Ecken ausgespart; der Ring ist ihr Schatten nach außen, die Kante läuft weich aus */
   #ringlight::before { content: ""; position: absolute; inset: var(--rw); border-radius: calc(var(--rw) * .9 + 3vmin);
     box-shadow: 0 0 0 100vmax var(--rc), inset 0 0 calc(var(--rw) * .8) calc(var(--rw) * .12) var(--rc); }
+  #hdrring { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; z-index: 6;
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
   #ringBtn.on { background: #fff3e0; color: #000; border-color: #fff; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
@@ -134,7 +136,7 @@
       </select>
     </label>
     <label>Ringlicht-Breite <span class="val" id="ringWVal"></span>
-      <input type="range" id="ringWidth" min="4" max="22" step="1">
+      <input type="range" id="ringWidth" min="1" max="12" step="0.5">
     </label>
     <label>Ringlicht-Farbe
       <select id="ringColor">
@@ -170,6 +172,7 @@
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
   <div id="ringlight" hidden></div>
+  <video id="hdrring" muted playsinline loop hidden></video>
   <div id="pvwrap" hidden><video id="preview" muted playsinline autoplay></video><div class="hint">ziehen · tippen = klein</div></div>
   <div id="savebox" hidden>
     <div class="card">
@@ -190,13 +193,14 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 10, font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 3, ringV: 2, font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
   if (!['de', 'en', 'mixed'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
+  if (S.ringV !== 2) { S.ringWidth = 3; S.ringV = 2; }   // Ring war zu breit → neuer, schmaler Standard
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
@@ -233,19 +237,39 @@
     $('text').classList.toggle('mirror', !!S.mirror);
     applyRing();
   }
-  const RING_NAMES = ['aus', 'Stufe 1 (dezent)', 'Stufe 2 (mittel)', 'Stufe 3 (hell)'];
+  const RING_NAMES = ['aus', 'Stufe 1 (Weiß)', 'Stufe 2 (HDR, heller)', 'Stufe 3 (HDR, maximal)'];
   const RING_STEPS = 3;
-  const RING_COLORS = { warm: ['#7a7368', '#c2b9a8', '#fff6e6'], cool: ['#74777c', '#babec5', '#ffffff'] };
-  function applyRing() {
-    const r = $('ringlight'), pr = $('prompter'); if (!r || !pr) return;
+  const RING_WHITE = { warm: '#fff6e6', cool: '#ffffff' };
+  // Maske für den HDR-Ring: Rahmen mit runder, weicher Innenkante (in echten Pixeln, wird bei Größenänderung neu gebaut)
+  function ringMask() {
+    const W = innerWidth, H = innerHeight, m = Math.min(W, H) / 100;
+    const w = S.ringWidth * m, r = w * .9 + 3 * m, blur = Math.max(1, w * .3), e = blur * 4;
+    const path = `M${-e},${-e}H${W + e}V${H + e}H${-e}Z ` +
+      `M${w + r},${w}H${W - w - r}A${r},${r} 0 0 1 ${W - w},${w + r}V${H - w - r}A${r},${r} 0 0 1 ${W - w - r},${H - w}` +
+      `H${w + r}A${r},${r} 0 0 1 ${w},${H - w - r}V${w + r}A${r},${r} 0 0 1 ${w + r},${w}Z`;
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}'>` +
+      `<filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='${blur}'/></filter>` +
+      `<path d='${path}' fill='#000' fill-rule='evenodd' filter='url(#b)'/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+  function applyRing(fromTap) {
+    const r = $('ringlight'), pr = $('prompter'), v = $('hdrring'); if (!r || !pr || !v) return;
     const lvl = S.ring || 0;
-    r.hidden = !lvl;
+    r.hidden = !lvl;                                   // Weiß-Ring (Stufe 1 und Unterlage für HDR)
     r.style.setProperty('--rw', S.ringWidth + 'vmin');
-    if (lvl) r.style.setProperty('--rc', RING_COLORS[S.ringColor === 'cool' ? 'cool' : 'warm'][lvl - 1]);
-    pr.style.setProperty('--ri', lvl ? (S.ringWidth * 1.45) + 'vmin' : '0px');   // Inhalt rückt nach innen
+    r.style.setProperty('--rc', RING_WHITE[S.ringColor === 'cool' ? 'cool' : 'warm']);
+    pr.style.setProperty('--ri', lvl ? (S.ringWidth * 1.6 + 1) + 'vmin' : '0px');   // Inhalt rückt nach innen
+    if (lvl >= 2) {
+      const src = 'light/hdr-' + lvl + '.mp4';
+      if (!v.src.endsWith(src)) v.src = src;
+      const mk = ringMask(); v.style.webkitMaskImage = mk; v.style.maskImage = mk;
+      v.hidden = false;
+      const p = v.play(); if (p && p.catch) p.catch(() => {});
+    } else { v.pause(); v.hidden = true; }
     const b = $('ringBtn');
     if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '◉ Licht ' + lvl : '◯ Licht'; }
   }
+  window.addEventListener('resize', () => { if ((S.ring || 0) >= 2) applyRing(); });
   applyStyle();
 
   /* ---------- Text processing ---------- */
