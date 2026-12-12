@@ -83,11 +83,15 @@
     </label>
     <label>Sprache
       <select id="lang">
-        <option value="de-DE">Deutsch</option>
-        <option value="de-AT">Deutsch (AT)</option>
-        <option value="de-CH">Deutsch (CH)</option>
-        <option value="en-US">English (US)</option>
-        <option value="en-GB">English (UK)</option>
+        <option value="auto">Automatisch (nach Text)</option>
+        <option value="de">Deutsch</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+    <label>Spracherkennung
+      <select id="engine">
+        <option value="vosk">Eigene, offline (empfohlen)</option>
+        <option value="system">System / Siri (nur Desktop &amp; manche iPhones)</option>
       </select>
     </label>
     <label>Schriftgröße <span class="val" id="fontVal"></span>
@@ -133,14 +137,17 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de-DE', font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'auto', engine: 'vosk', font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
+  if (!['auto', 'de', 'en'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
+  if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
-  const fields = ['mode', 'lang', 'font', 'width', 'readline', 'speed'];
+  const fields = ['mode', 'lang', 'engine', 'font', 'width', 'readline', 'speed'];
+  const TEXT_FIELDS = ['mode', 'lang', 'engine'];
   $('script').value = S.text;
   fields.forEach(f => { $(f).value = S[f]; });
   $('mirror').checked = !!S.mirror;
@@ -153,13 +160,12 @@
   showVals();
   $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
   fields.forEach(f => $(f).addEventListener('input', e => {
-    S[f] = (f === 'mode' || f === 'lang') ? e.target.value : Number(e.target.value);
+    S[f] = TEXT_FIELDS.includes(f) ? e.target.value : Number(e.target.value);
     showVals(); applyStyle(); save();
   }));
   $('mirror').addEventListener('change', e => { S.mirror = e.target.checked; applyStyle(); save(); });
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) $('support').textContent = 'Hinweis: Dieser Browser unterstützt keine Spracherkennung. Auf dem iPhone bitte Safari nutzen (und Siri muss aktiviert sein). Auto-Scroll funktioniert überall.';
 
   function applyStyle() {
     const r = document.documentElement.style;
@@ -293,21 +299,132 @@
   window.__pos = () => pos;
 
   /* ---------- Speech recognition ---------- */
-  let rec = null, listening = false, restartTimer = null;
+  let listening = false;
   const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   function setStatus(txt, live, isMsg) {
     $('heard').classList.toggle('msg', !!isMsg);
     $('heard').textContent = txt;
     $('dot').classList.toggle('live', !!live);
   }
-  function startListening() {
-    if (!SR) { setStatus('Spracherkennung nicht verfügbar – bitte Safari auf dem iPhone verwenden oder Auto-Scroll wählen.'); return; }
-    listening = true; updateMic();
-    startRec();
+
+  // Sprache des Textes erraten (für "Automatisch")
+  const DE_HINTS = new Set('der die das und ist nicht ich du wir sie es ein eine mit auf für von zu den dem im auch sich als noch wie aber oder wenn dass wird sind hat mein dein nur so über'.split(' '));
+  const EN_HINTS = new Set('the and is not you we they it a an with on for of to in also as still how but or if that will are has my your only so about this be i'.split(' '));
+  function scriptLang() {
+    if (S.lang !== 'auto') return S.lang;
+    let de = 0, en = 0;
+    for (const t of tokens) { if (DE_HINTS.has(t)) de++; if (EN_HINTS.has(t)) en++; }
+    if (/[äöüß]/i.test(S.text)) de += 3;
+    return en > de ? 'en' : 'de';
   }
-  function startRec() {
+
+  /* --- Engine 1: eigene Offline-Erkennung (Vosk) --- */
+  const MODEL_CACHE = 'prompter-models-v1';
+  const MODEL_URL = { de: 'models/de.tar.gz', en: 'models/en.tar.gz' };
+  let voskLib = null, model = null, modelLang = null, modelPromise = null;
+  let audioCtx = null, micStream = null, procNode = null, sinkNode = null, recognizer = null;
+  let finalWords = [];
+  const audioStats = window.__audioStats = { chunks: 0, err: '' };
+  window.__feed = (f32, rate) => { if (recognizer) recognizer.acceptWaveformFloat(f32, rate); };   // zum Testen
+  window.__audioState =() => ({ ctx: audioCtx && audioCtx.state, rate: audioCtx && audioCtx.sampleRate, rec: !!recognizer, ...audioStats });
+
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Konnte ' + src + ' nicht laden')); document.head.appendChild(s); });
+  }
+  async function fetchModelBlob(lang) {
+    const url = new URL(MODEL_URL[lang], location.href).href;
+    let cache = null;
+    try { cache = await caches.open(MODEL_CACHE); const hit = await cache.match(url); if (hit) return await hit.blob(); } catch {}
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('Modell-Download fehlgeschlagen (' + resp.status + ')');
+    const total = Number(resp.headers.get('content-length')) || 0;
+    const reader = resp.body.getReader(); const chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length;
+      setStatus('Lade Sprachmodell (' + (lang === 'de' ? 'Deutsch' : 'English') + ', einmalig) … ' +
+        (total ? Math.round(100 * got / total) + ' %' : Math.round(got / 1e6) + ' MB'), false, true);
+    }
+    const blob = new Blob(chunks, { type: 'application/gzip' });
+    try { if (cache) await cache.put(url, new Response(blob)); } catch {}
+    return blob;
+  }
+  function ensureModel(lang) {
+    if (model && modelLang === lang) return Promise.resolve(model);
+    if (modelPromise && modelLang === lang) return modelPromise;
+    if (model) { try { model.terminate(); } catch {} model = null; }
+    modelLang = lang;
+    modelPromise = (async () => {
+      if (!voskLib) { await loadScript('lib/vosk.js'); voskLib = window.Vosk; }
+      const blob = await fetchModelBlob(lang);
+      setStatus('Bereite Spracherkennung vor …', false, true);
+      const blobUrl = URL.createObjectURL(blob);
+      const m = await voskLib.createModel(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      if (modelLang !== lang) { m.terminate(); throw new Error('abgebrochen'); }
+      model = m;
+      return m;
+    })();
+    modelPromise.catch(() => { if (modelLang === lang) { modelPromise = null; modelLang = null; } });
+    return modelPromise;
+  }
+
+  async function startVosk() {
+    // Mikrofon + Audio direkt im Tipp-Ereignis anfordern (iOS verlangt das)
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx) audioCtx = new AC();
+    const ctxReady = audioCtx.resume();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    } catch (e) {
+      listening = false; updateMic();
+      setStatus('Kein Zugriff aufs Mikrofon (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.', false, true);
+      return;
+    }
+    await ctxReady;
+    micStream = stream;
+    if (!listening) { stopAudio(); return; }
+    let m;
+    try { m = await ensureModel(scriptLang()); }
+    catch (e) { listening = false; updateMic(); stopAudio(); setStatus('Fehler: ' + e.message, false, true); return; }
+    if (!listening) { stopAudio(); return; }
+
+    finalWords = [];
+    recognizer = new m.KaldiRecognizer(audioCtx.sampleRate);
+    recognizer.on('result', msg => {
+      const t = (msg.result && msg.result.text) || '';
+      if (t) { finalWords = finalWords.concat(t.split(/\s+/)).slice(-20); handleTranscript(finalWords.join(' ')); }
+    });
+    recognizer.on('partialresult', msg => {
+      const p = (msg.result && msg.result.partial) || '';
+      if (p) handleTranscript(finalWords.concat(p.split(/\s+/)).join(' '));
+    });
+    const src = audioCtx.createMediaStreamSource(stream);
+    procNode = audioCtx.createScriptProcessor(4096, 1, 1);
+    procNode.onaudioprocess = ev => {
+      if (!listening || !recognizer) return;
+      audioStats.chunks++;
+      try { recognizer.acceptWaveform(ev.inputBuffer); } catch (err) { audioStats.err = String(err); }
+    };
+    sinkNode = audioCtx.createGain(); sinkNode.gain.value = 0;
+    src.connect(procNode); procNode.connect(sinkNode); sinkNode.connect(audioCtx.destination);
+    setStatus('Hört zu … (' + (modelLang === 'de' ? 'Deutsch' : 'English') + ')', true);
+  }
+  function stopAudio() {
+    if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} procNode = null; }
+    if (sinkNode) { try { sinkNode.disconnect(); } catch {} sinkNode = null; }
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    if (recognizer) { try { recognizer.remove(); } catch {} recognizer = null; }
+    if (audioCtx) { audioCtx.suspend().catch(() => {}); }
+  }
+
+  /* --- Engine 2: System-Spracherkennung (Safari/Chrome) --- */
+  let rec = null, restartTimer = null;
+  function startSystem() {
+    if (!SR) { listening = false; updateMic(); setStatus('Dieser Browser hat keine System-Spracherkennung – bitte „Eigene, offline“ wählen.', false, true); return; }
     rec = new SR();
-    rec.lang = S.lang;
+    rec.lang = scriptLang() === 'en' ? 'en-US' : 'de-DE';
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -318,27 +435,28 @@
       handleTranscript(t);
     };
     rec.onerror = e => {
-      if (e.error === 'not-allowed') {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         listening = false; updateMic();
-        setStatus('[not-allowed] Mikrofon für diese Seite gesperrt. In Safari: „aA“ in der Adressleiste → Website-Einstellungen → Mikrofon → Erlauben. Außerdem: Einstellungen → Apps → Safari → Mikrofon → Fragen/Erlauben.', false, true);
-      } else if (e.error === 'service-not-allowed') {
-        listening = false; updateMic();
-        setStatus('[service-not-allowed] Spracherkennung von iOS blockiert. ' +
-          (standalone ? 'Die App läuft gerade vom Home-Bildschirm – bitte testweise direkt in Safari öffnen. ' : '') +
-          'Prüfen: Einstellungen → Allgemein → Tastatur → „Diktierfunktion“ an; Einstellungen → Siri → Siri an; Bildschirmzeit → Beschränkungen → Siri & Diktierfunktion erlaubt.', false, true);
+        setStatus('[' + e.error + '] System-Spracherkennung blockiert – bitte in den Einstellungen „Eigene, offline“ wählen.', false, true);
       } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
         setStatus('Fehler: ' + e.error, false, true);
       }
     };
     rec.onend = () => {
       $('dot').classList.remove('live');
-      if (listening) { clearTimeout(restartTimer); restartTimer = setTimeout(() => { if (listening) startRec(); }, 200); }
+      if (listening) { clearTimeout(restartTimer); restartTimer = setTimeout(() => { if (listening) startSystem(); }, 200); }
     };
-    try { rec.start(); } catch (err) { setStatus('Start fehlgeschlagen: ' + err.message); }
+    try { rec.start(); } catch (err) { setStatus('Start fehlgeschlagen: ' + err.message, false, true); }
+  }
+
+  function startListening() {
+    listening = true; updateMic();
+    if (S.engine === 'system') startSystem(); else startVosk();
   }
   function stopListening() {
     listening = false; clearTimeout(restartTimer);
-    if (rec) { try { rec.stop(); } catch {} }
+    if (rec) { try { rec.stop(); } catch {} rec = null; }
+    stopAudio();
     updateMic(); setStatus('Pausiert.', false);
   }
 
@@ -371,7 +489,7 @@
       updateMic();
     } else listening ? stopListening() : startListening();
   };
-  $('restart').onclick = () => { setPos(0, true); stage.scrollTop = 0; };
+  $('restart').onclick = () => { setPos(0, true); if (S.mode === 'auto') stage.scrollTop = 0; };
   $('prev').onclick = () => {
     // zurück zum Anfang des aktuellen bzw. vorherigen Satzes
     let i = Math.max(0, pos - 2);
@@ -403,7 +521,14 @@
     if (S.mode === 'auto') stage.scrollTop = 0;
     setStatus(S.mode === 'auto' ? 'Auto-Scroll – tippe auf „Start“.' : 'Bereit – tippe auf „Start“ und fang an zu sprechen.');
     updateMic();
+    // Sprachmodell schon vorab laden, damit „Start“ sofort zuhört
+    if (S.mode === 'voice' && S.engine === 'vosk') {
+      ensureModel(scriptLang()).then(() => {
+        if (!listening) setStatus('Bereit (' + (modelLang === 'de' ? 'Deutsch' : 'English') + ') – tippe auf „Start“ und fang an zu sprechen.');
+      }, e => setStatus('Fehler beim Laden: ' + e.message, false, true));
+    }
   };
+  window.__ensureModel = l => ensureModel(l);
   window.addEventListener('resize', () => { if (!$('prompter').hidden) setPos(pos, true); });
 
   /* ---------- Display wach halten ---------- */
