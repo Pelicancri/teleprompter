@@ -37,8 +37,8 @@
   #support { font-size: 13px; color: #c88; }
 
   /* ---------- Prompter ---------- */
-  #prompter { position: fixed; inset: 0; background: var(--bg); }
-  #stage { position: absolute; inset: 0; overflow-y: scroll; overflow-x: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #prompter { position: fixed; inset: 0; background: var(--bg); --ri: 0px; }
+  #stage { position: absolute; inset: var(--ri); overflow-y: scroll; overflow-x: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   #stage::-webkit-scrollbar { display: none; }
   #text { width: var(--width); margin: 0 auto; padding: 55vh 0 75vh; font-size: var(--font); line-height: 1.35; font-weight: 600; transform-origin: center; }
   #text.mirror { transform: scaleX(-1); }
@@ -47,20 +47,21 @@
   .w.read { color: var(--dim); }
   .w.cur { color: var(--accent); }
   .w.dir { color: #6fa8dc; font-style: italic; font-weight: 400; font-size: .7em; }
-  #marker { position: absolute; left: 0; right: 0; top: var(--readline); height: 0; pointer-events: none; }
+  #marker { position: absolute; left: var(--ri); right: var(--ri); top: calc(var(--ri) + (100% - 2 * var(--ri)) * var(--rln, .3)); height: 0; pointer-events: none; }
   #marker::before { content: ""; position: absolute; left: 0; top: -14px; border: 14px solid transparent; border-left: 18px solid var(--accent); opacity: .85; }
   #marker::after { content: ""; position: absolute; left: 22px; right: 0; top: 0; border-top: 1px dashed rgba(255,210,63,.25); }
-  .fade-top, .fade-bot { position: absolute; left: 0; right: 0; pointer-events: none; }
+  .fade-top, .fade-bot { position: absolute; left: var(--ri); right: var(--ri); pointer-events: none; }
+  .fade-top { margin-top: var(--ri); } .fade-bot { margin-bottom: var(--ri); }
   .fade-top { top: 0; height: 14%; background: linear-gradient(#000, transparent); }
   .fade-bot { bottom: 0; height: 18%; background: linear-gradient(transparent, #000); }
 
-  #bar { position: absolute; left: 0; right: 0; top: 0; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(20,20,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .3s, transform .3s; z-index: 5; }
+  #bar { position: absolute; left: var(--ri); right: var(--ri); top: var(--ri); padding: calc(8px + env(safe-area-inset-top)) 10px 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(20,20,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .3s, transform .3s; z-index: 5; }
   #bar.hide { opacity: 0; transform: translateY(-100%); pointer-events: none; }
   #bar button { background: #262626; border: 1px solid #333; border-radius: 10px; min-width: 44px; height: 44px; padding: 0 12px; font-size: 16px; cursor: pointer; }
   #bar .spacer { flex: 1; }
   #mic.on { background: #c62828; border-color: #e53935; }
   #mic.on::before { content: "● "; }
-  #status { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
   #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
@@ -79,6 +80,11 @@
   #savebox p { margin: 0 0 6px; color: #aaa; font-size: 14px; }
   #savebox button, #savebox a { display: block; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid #333; background: #262626; color: #eee; font-size: 16px; text-decoration: none; cursor: pointer; }
   #savebox .primary { background: var(--accent); color: #000; border: 0; font-weight: 700; }
+  /* Ringlicht: heller Rahmen rund um den Bildschirm */
+  #ringlight { position: absolute; inset: 0; pointer-events: none; z-index: 6; --rw: 0px; --rc: #fff3e0;
+    box-shadow: inset 0 0 0 var(--rw) var(--rc), inset 0 0 calc(var(--rw) * 1.6) calc(var(--rw) * 0.6) var(--rc); }
+  #ringlight.cool { --rc: #f4f8ff; }
+  #ringBtn.on { background: #fff3e0; color: #000; border-color: #fff; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
 </head>
@@ -126,6 +132,12 @@
         <option value="back">Hinten</option>
       </select>
     </label>
+    <label>Ringlicht-Farbe
+      <select id="ringColor">
+        <option value="warm">Warmweiß</option>
+        <option value="cool">Kaltweiß</option>
+      </select>
+    </label>
     <label class="row">Kamera-Vorschau beim Filmen <input type="checkbox" id="showPreview"></label>
     <label class="row">Spiegeln (für Glas-Prompter) <input type="checkbox" id="mirror"></label>
   </div>
@@ -148,10 +160,12 @@
     <button id="bigger" title="Größer">A+</button>
     <button id="narrow" title="Text schmaler (mehr Rand)">→|←</button>
     <button id="wide" title="Text breiter (weniger Rand)">←|→</button>
+    <button id="ringBtn" title="Ringlicht: aus / schwach / mittel / stark">◯ Licht</button>
     <button id="flip" title="Spiegeln">⇋</button>
   </div>
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
+  <div id="ringlight" hidden></div>
   <div id="pvwrap" hidden><video id="preview" muted playsinline autoplay></video><div class="hint">ziehen · tippen = klein</div></div>
   <div id="savebox" hidden>
     <div class="card">
@@ -172,7 +186,7 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
@@ -181,8 +195,8 @@
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
-  const fields = ['mode', 'lang', 'engine', 'camera', 'font', 'width', 'readline', 'speed'];
-  const TEXT_FIELDS = ['mode', 'lang', 'engine', 'camera'];
+  const fields = ['mode', 'lang', 'engine', 'camera', 'ringColor', 'font', 'width', 'readline', 'speed'];
+  const TEXT_FIELDS = ['mode', 'lang', 'engine', 'camera', 'ringColor'];
   $('script').value = S.text;
   fields.forEach(f => { $(f).value = S[f]; });
   $('mirror').checked = !!S.mirror;
@@ -209,7 +223,21 @@
     r.setProperty('--font', S.font + 'px');
     r.setProperty('--width', S.width + '%');
     r.setProperty('--readline', S.readline + '%');
+    r.setProperty('--rln', S.readline / 100);
     $('text').classList.toggle('mirror', !!S.mirror);
+    applyRing();
+  }
+  const RING_LEVELS = [0, 3, 6, 11];   // Rahmenbreite in % der kürzeren Bildschirmseite
+  const RING_NAMES = ['aus', 'schwach', 'mittel', 'stark'];
+  function applyRing() {
+    const r = $('ringlight'); if (!r) return;
+    const lvl = RING_LEVELS[S.ring] || 0;
+    r.hidden = !lvl;
+    r.style.setProperty('--rw', lvl + 'vmin');
+    $('prompter').style.setProperty('--ri', (lvl * 1.4) + 'vmin');
+    r.classList.toggle('cool', S.ringColor === 'cool');
+    const b = $('ringBtn');
+    if (b) { b.classList.toggle('on', !!lvl); b.textContent = lvl ? '◉ Licht ' + S.ring : '◯ Licht'; }
   }
   applyStyle();
 
@@ -351,7 +379,7 @@
   const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   function setStatus(txt, live, isMsg) {
     $('heard').classList.toggle('msg', !!isMsg);
-    $('heard').textContent = txt;
+    $('heard').textContent = '\u200E' + txt + '\u200E';
     $('dot').classList.toggle('live', !!live);
   }
 
@@ -731,6 +759,10 @@
     setPos(pos, true);
     if (!listening && !autoRun) setStatus('\u200ETextbreite ' + S.width + ' %\u200E');
   }
+  $('ringBtn').onclick = () => {
+    S.ring = ((S.ring || 0) + 1) % RING_LEVELS.length; applyRing(); save();
+    if (!listening && !autoRun) setStatus('Ringlicht: ' + RING_NAMES[S.ring] + (S.ring ? ' – Tipp: Bildschirmhelligkeit auf Maximum stellen' : ''));
+  };
   $('narrow').onclick = () => setWidth(S.width - 8);
   $('wide').onclick = () => setWidth(S.width + 8);
   $('flip').onclick = () => { S.mirror = !S.mirror; $('mirror').checked = S.mirror; applyStyle(); save(); };
