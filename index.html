@@ -193,14 +193,14 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 1.2, ringV: 4, font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 2.4, ringV: 5, font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
   if (!['de', 'en', 'mixed'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
-  if (S.ringV !== 4) { S.ringWidth = 1.2; S.ringV = 4; }   // neuer Standard: schmaler Ring
+  if (S.ringV !== 5) { S.ringWidth = 2.4; S.ringV = 5; }   // neuer Standard-Ring
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
@@ -260,7 +260,7 @@
     r.style.setProperty('--rc', RING_WHITE[S.ringColor === 'cool' ? 'cool' : 'warm']);
     pr.style.setProperty('--ri', '0px');   // Prompter-Fläche bleibt in voller Größe
     if (lvl >= 1) {
-      const src = 'light/hdr-' + lvl + '.mp4';
+      const src = 'light/hdr-' + lvl + '.mp4?v=5';
       if (!v.src.endsWith(src)) v.src = src;
       const mk = ringMask(); v.style.webkitMaskImage = mk; v.style.maskImage = mk;
       v.hidden = false;
