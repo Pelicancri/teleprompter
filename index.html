@@ -26,6 +26,11 @@
   #editor h1 small { font-weight: 400; color: #888; font-size: 14px; margin-left: 6px; }
   #script { width: 100%; min-height: 42vh; flex: 1; resize: vertical; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 17px; line-height: 1.5; }
   .hint { color: #888; font-size: 13px; margin: -6px 2px 0; }
+  #fmtbar { display: flex; gap: 8px; margin-bottom: -6px; }
+  #fmtbar button { min-width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 17px; cursor: pointer; }
+  #fmtbar button:active { background: #333; }
+  #fmtbar .fb { font-weight: 900; } #fmtbar .fi { font-style: italic; font-family: Georgia, serif; } #fmtbar .fs { text-decoration: line-through; }
+  #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   .settings label { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #aaa; }
   .settings label.row { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -46,6 +51,9 @@
   .w { transition: color .25s; border-radius: 6px; }
   .w.read { color: var(--dim); }
   .w.cur { color: var(--accent); }
+  .w.fb { font-weight: 900; }
+  .w.fi { font-style: italic; }
+  .w.fs { text-decoration: line-through; text-decoration-thickness: .07em; }
   .w.dir { color: #6fa8dc; font-style: italic; font-weight: 400; font-size: .7em; }
   #marker { position: absolute; left: var(--ri); right: var(--ri); top: calc(var(--ri) + (100% - 2 * var(--ri)) * var(--rln, .3)); height: 0; pointer-events: none; }
   #marker::before { content: ""; position: absolute; left: 0; top: -14px; border: 14px solid transparent; border-left: 18px solid var(--accent); opacity: .85; }
@@ -98,8 +106,14 @@
 
 <section id="editor">
   <h1>Sprech-Prompter <small>folgt deiner Stimme</small></h1>
+  <div id="fmtbar">
+    <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
+    <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
+    <button type="button" class="fs" data-m="~~" title="Durchgestrichen (⌘⇧X)">S</button>
+    <span>Text markieren, dann tippen</span>
+  </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
-  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen.</p>
+  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~ – im Prompter erscheint sie ohne Sternchen.</p>
   <div class="settings">
     <label>Modus
       <select id="mode">
@@ -224,6 +238,37 @@
   }
   showVals();
   $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
+  // Formatierung: Markierung mit **, *, ~~ umschließen (oder wieder entfernen)
+  function toggleFmt(mk) {
+    const ta = $('script'), v = ta.value;
+    let a = ta.selectionStart, b = ta.selectionEnd;
+    while (a < b && /\s/.test(v[a])) a++;
+    while (b > a && /\s/.test(v[b - 1])) b--;
+    const L = mk.length;
+    const isOn = (x, y) => v.slice(x - L, x) === mk && v.slice(y, y + L) === mk && !(mk === '*' && (v[x - L - 1] === '*' || v[y + L] === '*'));
+    let out, selA, selB;
+    if (a === b) {   // nichts markiert → Marken einfügen, Cursor dazwischen
+      out = v.slice(0, a) + mk + mk + v.slice(a); selA = selB = a + L;
+    } else if (isOn(a, b)) {   // schon formatiert → entfernen
+      out = v.slice(0, a - L) + v.slice(a, b) + v.slice(b + L); selA = a - L; selB = b - L;
+    } else {   // jede Zeile einzeln umschließen
+      const inner = v.slice(a, b).split('\n').map(l => l.trim() ? l.replace(/^(\s*)(.*?)(\s*)$/, (m, x, y, z) => x + mk + y + mk + z) : l).join('\n');
+      out = v.slice(0, a) + inner + v.slice(b); selA = a; selB = a + inner.length;
+    }
+    ta.value = out; ta.focus(); ta.setSelectionRange(selA, selB);
+    S.text = out; save();
+  }
+  document.querySelectorAll('#fmtbar button').forEach(btn => {
+    btn.addEventListener('mousedown', e => e.preventDefault());   // Markierung im Textfeld behalten
+    btn.addEventListener('click', () => toggleFmt(btn.dataset.m));
+  });
+  $('script').addEventListener('keydown', e => {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'b' && !e.shiftKey) { e.preventDefault(); toggleFmt('**'); }
+    else if (k === 'i' && !e.shiftKey) { e.preventDefault(); toggleFmt('*'); }
+    else if (k === 'x' && e.shiftKey) { e.preventDefault(); toggleFmt('~~'); }
+  });
   fields.forEach(f => $(f).addEventListener('input', e => {
     S[f] = TEXT_FIELDS.includes(f) ? e.target.value : Number(e.target.value);
     showVals(); applyStyle(); save();
@@ -293,9 +338,31 @@
       if (!par.trim()) return;
       const p = document.createElement('p');
       let first = true;
-      par.split(/\s+/).filter(Boolean).forEach(word => {
+      const fmt = { fb: false, fi: false, fs: false };   // **fett**, *kursiv*, ~~durch~~ (pro Absatz)
+      par.split(/\s+/).filter(Boolean).forEach(raw => {
+        let word = raw, lead = '', trail = '';
+        const m1 = word.match(/^[„"'“‚(«»]+/); if (m1 && /^[„"'“‚(«»]+[*~]/.test(word)) { lead = m1[0]; word = word.slice(lead.length); }
+        for (;;) {   // öffnende Marken
+          if (word.startsWith('**')) { fmt.fb = true; word = word.slice(2); }
+          else if (word.startsWith('~~')) { fmt.fs = true; word = word.slice(2); }
+          else if (word.startsWith('*')) { fmt.fi = true; word = word.slice(1); }
+          else break;
+        }
+        const m2 = word.match(/[.,;:!?…"'“”‘’)»«]+$/); if (m2 && /[*~][.,;:!?…"'“”‘’)»«]+$/.test(word)) { trail = m2[0]; word = word.slice(0, -trail.length); }
+        const close = { fb: false, fi: false, fs: false };
+        for (;;) {   // schließende Marken
+          if (word.endsWith('**') && word.length >= 2) { close.fb = true; word = word.slice(0, -2); }
+          else if (word.endsWith('~~') && word.length >= 2) { close.fs = true; word = word.slice(0, -2); }
+          else if (word.endsWith('*')) { close.fi = true; word = word.slice(0, -1); }
+          else break;
+        }
+        const cls = Object.keys(fmt).filter(k => fmt[k] || close[k]);
+        Object.keys(close).forEach(k => { if (close[k]) fmt[k] = false; });
+        word = lead + word + trail;
+        if (!word) return;
         const s = document.createElement('span');
         s.className = 'w';
+        cls.forEach(c => s.classList.add(c));
         s.textContent = word;
         const opens = word.includes('['), closes = word.includes(']');
         const isDir = inDir || opens;
