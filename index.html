@@ -111,7 +111,7 @@
 <body>
 
 <section id="editor">
-  <h1>Sprech-Prompter <small>folgt deiner Stimme</small></h1>
+  <h1>Sprech-Prompter <small>folgt deiner Stimme · v34</small></h1>
   <div id="fmtbar">
     <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
     <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
@@ -215,6 +215,10 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  // Test-Schalter: ?t1 = ohne Ringlicht-Elemente, ?t2 = ohne Fehlerfenster
+  { const q = new URLSearchParams(location.search);
+    if (q.has('t1')) ['hdrring', 'ringlight'].forEach(id => { const e = $(id); if (e) e.remove(); });
+    if (q.has('t2')) { const e = $('alert'); if (e) e.remove(); } }
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
@@ -264,16 +268,6 @@
     }
     ta.value = out; ta.focus(); ta.setSelectionRange(selA, selB);
     S.text = out; save();
-  }
-  // iPhone: bei offener Tastatur verschiebt Safari den sichtbaren Ausschnitt → Leiste mitführen
-  if (window.visualViewport) {
-    const keepBar = () => {
-      const b = $('fmtbar'); b.style.transform = '';
-      const d = visualViewport.offsetTop - b.getBoundingClientRect().top;   // liegt die Leiste über dem sichtbaren Bereich?
-      if (d > 0) b.style.transform = 'translateY(' + d + 'px)';
-    };
-    window.addEventListener('scroll', keepBar, { passive: true });
-    visualViewport.addEventListener('resize', keepBar); visualViewport.addEventListener('scroll', keepBar);
   }
   document.querySelectorAll('#fmtbar button').forEach(btn => {
     btn.addEventListener('mousedown', e => e.preventDefault());   // Markierung im Textfeld behalten
