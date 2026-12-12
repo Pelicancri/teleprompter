@@ -29,7 +29,7 @@
   #fmtbar { display: flex; gap: 8px; margin-bottom: -6px; }
   #fmtbar button { min-width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 17px; cursor: pointer; }
   #fmtbar button:active { background: #333; }
-  #fmtbar .kw { background: rgba(255,196,0,.35); font-size: 14px; padding: 0 10px; }
+  #fmtbar .kw { background: rgba(255,196,0,.35); }
   #fmtbar .fb { font-weight: 900; } #fmtbar .fi { font-style: italic; font-family: Georgia, serif; } #fmtbar .fs { text-decoration: line-through; }
   #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -116,7 +116,7 @@
     <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
     <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
     <button type="button" class="fs" data-m="~~" title="Durchgestrichen (⌘⇧X)">S</button>
-    <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin">Schlüsselwort</button>
+    <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin" aria-label="Schlüsselwort">🔑</button>
     <span>Text markieren, dann tippen</span>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
