@@ -497,7 +497,7 @@
     return audioCtx.resume();
   }
   let recognizers = [];       // [{lang, rec, finalWords}]
-  const audioStats = window.__audioStats = { chunks: 0, err: '' };
+  const audioStats = window.__audioStats = { chunks: 0, err: '', peak: 0 };
   window.__feed = (f32, rate) => { recognizers.forEach(r => r.rec.acceptWaveformFloat(f32, rate)); };   // zum Testen
   window.__audioState = () => ({ ctx: audioCtx && audioCtx.state, rate: audioCtx && audioCtx.sampleRate, recs: recognizers.map(r => r.lang), ...audioStats });
 
@@ -557,7 +557,9 @@
       setStatus('Kein Zugriff aufs Mikrofon (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.', false, true);
       return;
     }
-    await ctxReady;
+    // Firefox/Desktop: resume() kann ewig hängen → nicht blockieren, nur kurz warten und erneut anstoßen
+    await Promise.race([ctxReady.catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
     if (!listening) { stopAudio(); return; }
     const langs = neededLangs();
     try { await ensureModels(langs); }
@@ -580,13 +582,29 @@
     procNode.onaudioprocess = ev => {
       if (!listening || !recognizers.length) return;
       audioStats.chunks++;
+      const d = ev.inputBuffer.getChannelData(0); let pk = 0;
+      for (let i = 0; i < d.length; i += 8) { const a = Math.abs(d[i]); if (a > pk) pk = a; }
+      if (pk > audioStats.peak) audioStats.peak = pk;
       for (const r of recognizers) { try { r.rec.acceptWaveform(ev.inputBuffer); } catch (err) { audioStats.err = String(err); } }
     };
     sinkNode = audioCtx.createGain(); sinkNode.gain.value = 0;
     procNode.connect(sinkNode); sinkNode.connect(audioCtx.destination);
     connectSource();
     setStatus('Hört zu … (' + langLabel(langs) + ')', true);
+    // Selbsttest: kommt überhaupt Ton an?
+    audioStats.chunks = 0; audioStats.peak = 0;
+    clearTimeout(micCheckTimer);
+    micCheckTimer = setTimeout(() => {
+      if (!listening || S.engine !== 'vosk') return;
+      if (!audioStats.chunks) {
+        audioCtx.resume().catch(() => {});
+        setStatus('Audio ist im Browser blockiert. Einmal irgendwo auf die Seite klicken; in Firefox ggf. links in der Adresszeile Audio/Autoplay erlauben.', false, true);
+      } else if (audioStats.peak < 0.0005) {
+        setStatus('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.', false, true);
+      }
+    }, 5000);
   }
+  let micCheckTimer = null;
   function stopAudio() {
     if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} procNode = null; }
     if (sinkNode) { try { sinkNode.disconnect(); } catch {} sinkNode = null; }
