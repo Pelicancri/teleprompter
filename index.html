@@ -65,6 +65,15 @@
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
   #heard.msg { white-space: normal; direction: ltr; color: #ffb4a8; }
+  #rec.on { background: #c62828; border-color: #e53935; }
+  #preview { position: absolute; right: 10px; top: calc(70px + env(safe-area-inset-top)); width: 26%; max-width: 220px; border-radius: 12px; border: 2px solid #c62828; z-index: 4; background: #111; object-fit: cover; }
+  #preview.front { transform: scaleX(-1); }
+  #savebox { position: absolute; inset: 0; z-index: 20; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #savebox .card { background: #1b1b1b; border: 1px solid #333; border-radius: 16px; padding: 18px; width: min(420px, 100%); display: flex; flex-direction: column; gap: 10px; }
+  #savebox h2 { margin: 0 0 4px; font-size: 19px; }
+  #savebox p { margin: 0 0 6px; color: #aaa; font-size: 14px; }
+  #savebox button, #savebox a { display: block; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid #333; background: #262626; color: #eee; font-size: 16px; text-decoration: none; cursor: pointer; }
+  #savebox .primary { background: var(--accent); color: #000; border: 0; font-weight: 700; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
 </head>
@@ -83,9 +92,9 @@
     </label>
     <label>Sprache
       <select id="lang">
-        <option value="auto">Automatisch (nach Text)</option>
         <option value="de">Deutsch</option>
         <option value="en">English</option>
+        <option value="mixed">Deutsch + English (gemischt)</option>
       </select>
     </label>
     <label>Spracherkennung
@@ -106,6 +115,13 @@
     <label>Auto-Scroll-Tempo <span class="val" id="speedVal"></span>
       <input type="range" id="speed" min="10" max="200" step="5">
     </label>
+    <label>Kamera für Video
+      <select id="camera">
+        <option value="front">Vorne (Selfie)</option>
+        <option value="back">Hinten</option>
+      </select>
+    </label>
+    <label class="row">Kamera-Vorschau beim Filmen <input type="checkbox" id="showPreview"></label>
     <label class="row">Spiegeln (für Glas-Prompter) <input type="checkbox" id="mirror"></label>
   </div>
   <div id="support"></div>
@@ -119,6 +135,7 @@
   <div id="bar">
     <button id="back" title="Zurück zum Editor">✕</button>
     <button id="mic" title="Start / Stopp">Start</button>
+    <button id="rec" title="Video aufnehmen">⏺ Video</button>
     <button id="restart" title="Zum Anfang">⟲</button>
     <button id="prev" title="Einen Satz zurück">⇡</button>
     <div class="spacer"></div>
@@ -128,6 +145,17 @@
   </div>
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
+  <video id="preview" muted playsinline autoplay hidden></video>
+  <div id="savebox" hidden>
+    <div class="card">
+      <h2>Video fertig</h2>
+      <p id="saveinfo"></p>
+      <button id="saveShare" class="primary">In Fotos sichern / Teilen</button>
+      <a id="saveDl" download>Herunterladen (Dateien)</a>
+      <button id="saveDrop">Verwerfen</button>
+      <button id="saveClose">Schließen (Video behalten)</button>
+    </div>
+  </div>
 </section>
 
 <script>
@@ -137,20 +165,22 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'auto', engine: 'vosk', font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
-  if (!['auto', 'de', 'en'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
+  if (!['de', 'en', 'mixed'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
-  const fields = ['mode', 'lang', 'engine', 'font', 'width', 'readline', 'speed'];
-  const TEXT_FIELDS = ['mode', 'lang', 'engine'];
+  const fields = ['mode', 'lang', 'engine', 'camera', 'font', 'width', 'readline', 'speed'];
+  const TEXT_FIELDS = ['mode', 'lang', 'engine', 'camera'];
   $('script').value = S.text;
   fields.forEach(f => { $(f).value = S[f]; });
   $('mirror').checked = !!S.mirror;
+  $('showPreview').checked = !!S.showPreview;
+  $('showPreview').addEventListener('change', e => { S.showPreview = e.target.checked; save(); });
   function showVals() {
     $('fontVal').textContent = S.font + ' px';
     $('widthVal').textContent = S.width + ' %';
@@ -181,16 +211,18 @@
   let spans = [];      // all word spans
   let tokens = [];     // normalized spoken words (matchable only)
   let tokSpan = [];    // tokens[i] -> span index
+  let tokBreak = [];   // tokens[i] beginnt einen Absatz
   let pos = 0;         // index into tokens: next word to be spoken
 
   function build() {
     const box = $('text');
     box.innerHTML = '';
-    spans = []; tokens = []; tokSpan = [];
+    spans = []; tokens = []; tokSpan = []; tokBreak = [];
     let inDir = false;
     S.text.split(/\n\s*\n|\n/).forEach(par => {
       if (!par.trim()) return;
       const p = document.createElement('p');
+      let first = true;
       par.split(/\s+/).filter(Boolean).forEach(word => {
         const s = document.createElement('span');
         s.className = 'w';
@@ -201,13 +233,14 @@
         if (closes) inDir = false;
         const n = norm(word);
         if (isDir) s.classList.add('dir');
-        else if (n) { s.dataset.t = tokens.length; tokens.push(n); tokSpan.push(spans.length); }
+        else if (n) { s.dataset.t = tokens.length; tokens.push(n); tokSpan.push(spans.length); tokBreak.push(first); first = false; }
         s.dataset.s = spans.length;
         spans.push(s);
         p.appendChild(s); p.appendChild(document.createTextNode(' '));
       });
       box.appendChild(p);
     });
+    detectLangs();
   }
 
   function setPos(p, instant) {
@@ -267,7 +300,8 @@
   }
 
   const LOOKBACK = 6, LOOKAHEAD = 30, CONTEXT = 4;
-  function follow(spoken) {
+  // strict = diese Erkennung hört in der "falschen" Sprache für die aktuelle Stelle → nur bei klaren Treffern weiter
+  function follow(spoken, strict) {
     if (!spoken.length || !tokens.length) return;
     const last = spoken.length - 1, K = Math.min(CONTEXT, spoken.length);
     let best = -1, bestScore = -Infinity;
@@ -281,7 +315,8 @@
         if (s) score += s * (1 - k * 0.15);
       }
       const dist = e - pos;
-      const need = dist <= 2 ? 0.9 : dist <= 8 ? 1.6 : 2.3;
+      let need = dist <= 2 ? 0.9 : dist <= 8 ? 1.6 : 2.3;
+      if (strict) need = Math.max(need + 0.6, 1.6);
       if (score < need) continue;
       const final = score - (dist >= 0 ? dist * 0.04 : -dist * 0.08);
       if (final > bestScore) { bestScore = final; best = e; }
@@ -289,11 +324,17 @@
     if (best >= 0 && best + 1 > pos) setPos(best + 1);
   }
 
-  function handleTranscript(t) {
+  // lang = Sprache der Erkennung, die diesen Text geliefert hat (bei gemischten Texten)
+  function handleTranscript(t, lang) {
     const raw = t.trim().split(/\s+/).filter(Boolean);
-    $('heard').classList.remove('msg');
-    $('heard').textContent = '‎' + raw.slice(-12).join(' ');
-    follow(raw.map(norm).filter(Boolean).slice(-8));
+    const words = raw.map(norm).filter(Boolean).slice(-8);
+    const here = tokLang[Math.min(pos, tokLang.length - 1)];
+    const strict = !!(lang && here && lang !== here && activeLangs.length > 1);
+    if (!strict || words.length) {
+      $('heard').classList.remove('msg');
+      if (!strict) $('heard').textContent = '‎' + raw.slice(-12).join(' ');
+    }
+    follow(words, strict);
   }
   window.__simulate = handleTranscript;           // zum Testen
   window.__pos = () => pos;
@@ -307,26 +348,92 @@
     $('dot').classList.toggle('live', !!live);
   }
 
-  // Sprache des Textes erraten (für "Automatisch")
-  const DE_HINTS = new Set('der die das und ist nicht ich du wir sie es ein eine mit auf für von zu den dem im auch sich als noch wie aber oder wenn dass wird sind hat mein dein nur so über'.split(' '));
-  const EN_HINTS = new Set('the and is not you we they it a an with on for of to in also as still how but or if that will are has my your only so about this be i'.split(' '));
-  function scriptLang() {
-    if (S.lang !== 'auto') return S.lang;
-    let de = 0, en = 0;
-    for (const t of tokens) { if (DE_HINTS.has(t)) de++; if (EN_HINTS.has(t)) en++; }
-    if (/[äöüß]/i.test(S.text)) de += 3;
-    return en > de ? 'en' : 'de';
+  // Sprache pro Satz erraten (für "Automatisch" und gemischte Texte)
+  const DE_HINTS = new Set('der die das und ist nicht ich du wir sie es ein eine einen mit auf für von zu den dem im auch sich als noch wie aber oder wenn dass wird sind hat habe haben bin kann können werden war mein meine dein nur über mir mich uns euch heute jetzt hier danke vielen'.split(' '));
+  const EN_HINTS = new Set('the and is not you we they it a an with on for of to in also as still how but or if that will are has have my your our only about this be i am what can do does were thank thanks welcome today now here very'.split(' '));
+  const LNAME = { de: 'Deutsch', en: 'English' };
+  let tokLang = [];
+  function detectLangs() {
+    tokLang = new Array(tokens.length);
+    const sentences = []; let cur = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokBreak[i] && cur.length) { sentences.push(cur); cur = []; }
+      cur.push(i);
+      if (/[.!?:;]["“”'»«)]*$/.test(spans[tokSpan[i]].textContent)) { sentences.push(cur); cur = []; }
+    }
+    if (cur.length) sentences.push(cur);
+    let prev = null; const pending = [];
+    for (const sent of sentences) {
+      let de = 0, en = 0;
+      for (const i of sent) {
+        if (DE_HINTS.has(tokens[i])) de++;
+        if (EN_HINTS.has(tokens[i])) en++;
+        if (/[äöüß]/.test(tokens[i])) de += 2;
+      }
+      let l = de > en ? 'de' : en > de ? 'en' : null;
+      if (!l) { pending.push(sent); continue; }
+      for (const p of pending) for (const i of p) tokLang[i] = prev || l;   // unklare Sätze: vorherige Sprache
+      pending.length = 0;
+      for (const i of sent) tokLang[i] = l;
+      prev = l;
+    }
+    for (const p of pending) for (const i of p) tokLang[i] = prev || 'de';
   }
+  function neededLangs() { return S.lang === 'mixed' ? ['de', 'en'] : [S.lang === 'en' ? 'en' : 'de']; }
+  function scriptLang() {   // Hauptsprache (für System-Erkennung)
+    if (S.lang !== 'mixed') return neededLangs()[0];
+    const n = { de: 0, en: 0 }; tokLang.forEach(x => n[x]++);
+    return n.en > n.de ? 'en' : 'de';
+  }
+  const langLabel = langs => langs.map(l => LNAME[l]).join(' + ');
 
   /* --- Engine 1: eigene Offline-Erkennung (Vosk) --- */
   const MODEL_CACHE = 'prompter-models-v1';
   const MODEL_URL = { de: 'models/de.tar.gz', en: 'models/en.tar.gz' };
-  let voskLib = null, model = null, modelLang = null, modelPromise = null;
-  let audioCtx = null, micStream = null, procNode = null, sinkNode = null, recognizer = null;
-  let finalWords = [];
+  let voskLib = null;
+  const models = {};          // lang -> geladenes Modell
+  const modelPromises = {};   // lang -> Promise
+  let activeLangs = [];
+  let audioCtx = null, procNode = null, sinkNode = null, srcNode = null;
+
+  /* --- Gemeinsamer Mikrofon-/Kamera-Stream (iOS erlaubt nur einen gleichzeitig) --- */
+  let media = null, mediaHasVideo = false, streamPending = null, pendingVideo = false;
+  const AUDIO_C = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  function mediaLive() { return media && media.getAudioTracks().some(t => t.readyState === 'live'); }
+  function getStream(withVideo) {
+    if (streamPending && (pendingVideo || !withVideo)) return streamPending;
+    if (mediaLive() && (mediaHasVideo || !withVideo)) return Promise.resolve(media);
+    pendingVideo = !!withVideo;
+    streamPending = (async () => {
+      const video = withVideo ? { facingMode: S.camera === 'back' ? 'environment' : 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } : false;
+      const old = media;
+      const st = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_C, video });
+      if (old && old !== st) old.getTracks().forEach(t => t.stop());
+      media = st; mediaHasVideo = !!withVideo;
+      if (procNode && audioCtx) connectSource();      // laufende Erkennung auf neuen Stream umhängen
+      return st;
+    })();
+    streamPending.finally(() => { streamPending = null; }).catch(() => {});
+    return streamPending;
+  }
+  function connectSource() {
+    if (srcNode) { try { srcNode.disconnect(); } catch {} }
+    srcNode = audioCtx.createMediaStreamSource(media);
+    srcNode.connect(procNode);
+  }
+  function releaseStream() {
+    if (media) media.getTracks().forEach(t => t.stop());
+    media = null; mediaHasVideo = false;
+  }
+  function primeAudio() {   // muss synchron im Tipp-Ereignis laufen (iOS)
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx) audioCtx = new AC();
+    return audioCtx.resume();
+  }
+  let recognizers = [];       // [{lang, rec, finalWords}]
   const audioStats = window.__audioStats = { chunks: 0, err: '' };
-  window.__feed = (f32, rate) => { if (recognizer) recognizer.acceptWaveformFloat(f32, rate); };   // zum Testen
-  window.__audioState =() => ({ ctx: audioCtx && audioCtx.state, rate: audioCtx && audioCtx.sampleRate, rec: !!recognizer, ...audioStats });
+  window.__feed = (f32, rate) => { recognizers.forEach(r => r.rec.acceptWaveformFloat(f32, rate)); };   // zum Testen
+  window.__audioState = () => ({ ctx: audioCtx && audioCtx.state, rate: audioCtx && audioCtx.sampleRate, recs: recognizers.map(r => r.lang), ...audioStats });
 
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Konnte ' + src + ' nicht laden')); document.head.appendChild(s); });
@@ -342,7 +449,7 @@
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
       chunks.push(value); got += value.length;
-      setStatus('Lade Sprachmodell (' + (lang === 'de' ? 'Deutsch' : 'English') + ', einmalig) … ' +
+      setStatus('Lade Sprachmodell (' + LNAME[lang] + ', einmalig) … ' +
         (total ? Math.round(100 * got / total) + ' %' : Math.round(got / 1e6) + ' MB'), false, true);
     }
     const blob = new Blob(chunks, { type: 'application/gzip' });
@@ -350,73 +457,78 @@
     return blob;
   }
   function ensureModel(lang) {
-    if (model && modelLang === lang) return Promise.resolve(model);
-    if (modelPromise && modelLang === lang) return modelPromise;
-    if (model) { try { model.terminate(); } catch {} model = null; }
-    modelLang = lang;
-    modelPromise = (async () => {
+    if (models[lang]) return Promise.resolve(models[lang]);
+    if (modelPromises[lang]) return modelPromises[lang];
+    const pr = (async () => {
       if (!voskLib) { await loadScript('lib/vosk.js'); voskLib = window.Vosk; }
       const blob = await fetchModelBlob(lang);
-      setStatus('Bereite Spracherkennung vor …', false, true);
+      setStatus('Bereite Spracherkennung vor (' + LNAME[lang] + ') …', false, true);
       const blobUrl = URL.createObjectURL(blob);
       const m = await voskLib.createModel(blobUrl);
       URL.revokeObjectURL(blobUrl);
-      if (modelLang !== lang) { m.terminate(); throw new Error('abgebrochen'); }
-      model = m;
+      models[lang] = m;
       return m;
     })();
-    modelPromise.catch(() => { if (modelLang === lang) { modelPromise = null; modelLang = null; } });
-    return modelPromise;
+    modelPromises[lang] = pr;
+    pr.catch(() => { delete modelPromises[lang]; });
+    return pr;
+  }
+  async function ensureModels(langs) {
+    // nacheinander laden (schont Speicher und Leitung); nicht mehr benötigte Modelle freigeben
+    for (const l of Object.keys(models)) if (!langs.includes(l)) { try { models[l].terminate(); } catch {} delete models[l]; delete modelPromises[l]; }
+    for (const l of langs) await ensureModel(l);
+    activeLangs = langs.slice();
+    return langs.map(l => models[l]);
   }
 
   async function startVosk() {
     // Mikrofon + Audio direkt im Tipp-Ereignis anfordern (iOS verlangt das)
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!audioCtx) audioCtx = new AC();
-    const ctxReady = audioCtx.resume();
-    let stream;
+    const ctxReady = primeAudio();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      await getStream(recording);
     } catch (e) {
       listening = false; updateMic();
       setStatus('Kein Zugriff aufs Mikrofon (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.', false, true);
       return;
     }
     await ctxReady;
-    micStream = stream;
     if (!listening) { stopAudio(); return; }
-    let m;
-    try { m = await ensureModel(scriptLang()); }
+    const langs = neededLangs();
+    try { await ensureModels(langs); }
     catch (e) { listening = false; updateMic(); stopAudio(); setStatus('Fehler: ' + e.message, false, true); return; }
     if (!listening) { stopAudio(); return; }
 
-    finalWords = [];
-    recognizer = new m.KaldiRecognizer(audioCtx.sampleRate);
-    recognizer.on('result', msg => {
-      const t = (msg.result && msg.result.text) || '';
-      if (t) { finalWords = finalWords.concat(t.split(/\s+/)).slice(-20); handleTranscript(finalWords.join(' ')); }
+    recognizers = langs.map(lang => {
+      const r = { lang, rec: new models[lang].KaldiRecognizer(audioCtx.sampleRate), finalWords: [] };
+      r.rec.on('result', msg => {
+        const t = (msg.result && msg.result.text) || '';
+        if (t) { r.finalWords = r.finalWords.concat(t.split(/\s+/)).slice(-20); handleTranscript(r.finalWords.join(' '), lang); }
+      });
+      r.rec.on('partialresult', msg => {
+        const p = (msg.result && msg.result.partial) || '';
+        if (p) handleTranscript(r.finalWords.concat(p.split(/\s+/)).join(' '), lang);
+      });
+      return r;
     });
-    recognizer.on('partialresult', msg => {
-      const p = (msg.result && msg.result.partial) || '';
-      if (p) handleTranscript(finalWords.concat(p.split(/\s+/)).join(' '));
-    });
-    const src = audioCtx.createMediaStreamSource(stream);
     procNode = audioCtx.createScriptProcessor(4096, 1, 1);
     procNode.onaudioprocess = ev => {
-      if (!listening || !recognizer) return;
+      if (!listening || !recognizers.length) return;
       audioStats.chunks++;
-      try { recognizer.acceptWaveform(ev.inputBuffer); } catch (err) { audioStats.err = String(err); }
+      for (const r of recognizers) { try { r.rec.acceptWaveform(ev.inputBuffer); } catch (err) { audioStats.err = String(err); } }
     };
     sinkNode = audioCtx.createGain(); sinkNode.gain.value = 0;
-    src.connect(procNode); procNode.connect(sinkNode); sinkNode.connect(audioCtx.destination);
-    setStatus('Hört zu … (' + (modelLang === 'de' ? 'Deutsch' : 'English') + ')', true);
+    procNode.connect(sinkNode); sinkNode.connect(audioCtx.destination);
+    connectSource();
+    setStatus('Hört zu … (' + langLabel(langs) + ')', true);
   }
   function stopAudio() {
     if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} procNode = null; }
     if (sinkNode) { try { sinkNode.disconnect(); } catch {} sinkNode = null; }
-    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-    if (recognizer) { try { recognizer.remove(); } catch {} recognizer = null; }
-    if (audioCtx) { audioCtx.suspend().catch(() => {}); }
+    if (srcNode) { try { srcNode.disconnect(); } catch {} srcNode = null; }
+    if (!recording) releaseStream();
+    recognizers.forEach(r => { try { r.rec.remove(); } catch {} });
+    recognizers = [];
+    if (audioCtx && !recording) { audioCtx.suspend().catch(() => {}); }
   }
 
   /* --- Engine 2: System-Spracherkennung (Safari/Chrome) --- */
@@ -473,6 +585,78 @@
     requestAnimationFrame(autoTick);
   }
 
+  /* ---------- Videoaufnahme ---------- */
+  let recording = false, recorder = null, recChunks = [], recStart = 0, recTimer = null, lastVideo = null, lastUrl = null, lastSaved = false;
+  const fmtTime = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function updateRec() {
+    $('rec').classList.toggle('on', recording);
+    $('rec').textContent = recording ? '■ ' + fmtTime(Date.now() - recStart) : '⏺ Video';
+  }
+  async function startRecording() {
+    if (!window.MediaRecorder) throw new Error('Videoaufnahme wird von diesem Browser nicht unterstützt.');
+    let st;
+    try { st = await getStream(true); }
+    catch (e) { throw new Error('Kein Zugriff auf die Kamera (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Kamera und Mikrofon → Erlauben.'); }
+    if (!recording) return;
+    const pv = $('preview');
+    pv.srcObject = st; pv.classList.toggle('front', S.camera !== 'back'); pv.hidden = !S.showPreview;
+    pv.play().catch(() => {});
+    const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    recChunks = [];
+    recorder = new MediaRecorder(st, Object.assign({ videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 }, type ? { mimeType: type } : {}));
+    const usedType = recorder.mimeType || type || 'video/mp4';
+    recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    recorder.onstop = () => finishRecording(usedType);
+    recorder.start(1000);
+    recStart = Date.now(); clearInterval(recTimer); recTimer = setInterval(updateRec, 500); updateRec();
+    keepAwake();
+  }
+  function stopRecording() {
+    recording = false; clearInterval(recTimer); updateRec();
+    if (recorder && recorder.state !== 'inactive') recorder.stop(); else finishRecording(null);
+    if (S.mode === 'auto') { autoRun = false; updateMic(); setStatus('Pausiert.', false); }
+    else if (listening) stopListening();
+    else { releaseStream(); }
+  }
+  function finishRecording(type) {
+    $('preview').hidden = true; $('preview').srcObject = null;
+    if (!listening) releaseStream();
+    recorder = null;
+    if (!type || !recChunks.length) return;
+    const mime = type.split(';')[0];
+    const blob = new Blob(recChunks, { type: mime }); recChunks = [];
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const name = 'Prompter_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '.' + ext;
+    lastVideo = new File([blob], name, { type: mime }); lastSaved = false;
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(lastVideo);
+    $('saveDl').href = lastUrl; $('saveDl').download = name;
+    $('saveinfo').textContent = name + ' · ' + (blob.size / 1e6).toFixed(1) + ' MB · ' + fmtTime(Date.now() - recStart);
+    $('saveShare').hidden = !(navigator.canShare && navigator.canShare({ files: [lastVideo] }));
+    $('savebox').hidden = false;
+  }
+  $('rec').onclick = () => {
+    if (recording) { stopRecording(); return; }
+    primeAudio();                       // synchron im Tipp (iOS)
+    recording = true; updateRec();
+    startRecording().catch(e => { recording = false; clearInterval(recTimer); updateRec(); setStatus(e.message, false, true); if (listening) stopListening(); });
+    // Prompter gleich mitlaufen lassen
+    if (S.mode === 'auto') { if (!autoRun) $('mic').click(); }
+    else if (!listening) startListening();
+  };
+  $('saveShare').onclick = async () => {
+    try { await navigator.share({ files: [lastVideo], title: lastVideo.name }); lastSaved = true; $('savebox').hidden = true; }
+    catch (e) { if (e.name !== 'AbortError') setStatus('Teilen fehlgeschlagen: ' + e.message, false, true); }
+  };
+  $('saveDl').addEventListener('click', () => { lastSaved = true; });
+  $('saveDrop').onclick = () => {
+    if (!lastSaved && !confirm('Video wirklich verwerfen?')) return;
+    lastVideo = null; if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = null; }
+    $('savebox').hidden = true;
+  };
+  $('saveClose').onclick = () => { $('savebox').hidden = true; };
+
   /* ---------- Prompter controls ---------- */
   function running() { return S.mode === 'auto' ? autoRun : listening; }
   function updateMic() {
@@ -502,6 +686,11 @@
   $('bigger').onclick = () => { S.font = Math.min(110, S.font + 4); $('font').value = S.font; showVals(); applyStyle(); save(); setPos(pos, true); };
   $('flip').onclick = () => { S.mirror = !S.mirror; $('mirror').checked = S.mirror; applyStyle(); save(); };
   $('back').onclick = () => {
+    if (recording) stopRecording();
+    if (lastVideo && !lastSaved) {
+      if (!confirm('Das letzte Video ist noch nicht gesichert und geht verloren. Trotzdem zurück?')) { $('savebox').hidden = false; return; }
+      lastVideo = null; $('savebox').hidden = true;
+    }
     stopListening(); autoRun = false; releaseAwake();
     $('prompter').hidden = true; $('editor').hidden = false;
   };
@@ -523,12 +712,13 @@
     updateMic();
     // Sprachmodell schon vorab laden, damit „Start“ sofort zuhört
     if (S.mode === 'voice' && S.engine === 'vosk') {
-      ensureModel(scriptLang()).then(() => {
-        if (!listening) setStatus('Bereit (' + (modelLang === 'de' ? 'Deutsch' : 'English') + ') – tippe auf „Start“ und fang an zu sprechen.');
+      const langs = neededLangs();
+      ensureModels(langs).then(() => {
+        if (!listening) setStatus('Bereit (' + langLabel(langs) + ') – tippe auf „Start“ und fang an zu sprechen.');
       }, e => setStatus('Fehler beim Laden: ' + e.message, false, true));
     }
   };
-  window.__ensureModel = l => ensureModel(l);
+  window.__langs = () => ({ needed: neededLangs(), tokLang: tokLang.join('') });
   window.addEventListener('resize', () => { if (!$('prompter').hidden) setPos(pos, true); });
 
   /* ---------- Display wach halten ---------- */
