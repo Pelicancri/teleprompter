@@ -61,11 +61,14 @@
   #bar .spacer { flex: 1; }
   #mic.on { background: #c62828; border-color: #e53935; }
   #mic.on::before { content: "● "; }
-  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
-  #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
+  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 15px; color: #c8c8c8; background: linear-gradient(transparent, rgba(0,0,0,.85) 40%); display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #status .dot { width: 11px; height: 11px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
   #heard.msg { white-space: normal; direction: ltr; color: #ffb4a8; }
+  #alert { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(90%, 560px); z-index: 20;
+    background: #3a1712; border: 2px solid #ff7a66; color: #ffe1dc; border-radius: 16px; padding: 20px 22px; font-size: 18px; line-height: 1.4; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  #alert button { margin-top: 14px; font-size: 16px; padding: 8px 18px; border-radius: 10px; border: 0; background: #ff7a66; color: #000; font-weight: 600; }
   #rec.on { background: #c62828; border-color: #e53935; }
   #pvwrap { position: absolute; right: 10px; bottom: calc(34px + env(safe-area-inset-bottom)); width: 24%; max-width: 200px; z-index: 7; touch-action: none; cursor: grab; }
   #preview { display: block; width: 100%; border-radius: 12px; border: 2px solid #c62828; background: #111; object-fit: cover; opacity: .9; pointer-events: none; }
@@ -172,6 +175,7 @@
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
   <div id="ringlight" hidden></div>
+  <div id="alert" hidden><div id="alertText"></div><button id="alertOk">OK</button></div>
   <video id="hdrring" muted playsinline loop hidden></video>
   <div id="pvwrap" hidden><video id="preview" muted playsinline autoplay></video><div class="hint">ziehen · tippen = klein</div></div>
   <div id="savebox" hidden>
@@ -408,10 +412,13 @@
   /* ---------- Speech recognition ---------- */
   let listening = false;
   const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'alertOk') $('alert').hidden = true; });
   function setStatus(txt, live, isMsg) {
     $('heard').classList.toggle('msg', !!isMsg);
     $('heard').textContent = '\u200E' + txt + '\u200E';
     $('dot').classList.toggle('live', !!live);
+    const al = $('alert');
+    if (al) { if (isMsg === true && $('prompter') && !$('prompter').hidden) { $('alertText').textContent = txt; al.hidden = false; } else al.hidden = true; }
   }
 
   // Sprache pro Satz erraten (für "Automatisch" und gemischte Texte)
@@ -528,7 +535,7 @@
     const pr = (async () => {
       if (!voskLib) { await loadScript('lib/vosk.js'); voskLib = window.Vosk; }
       const blob = await fetchModelBlob(lang);
-      setStatus('Bereite Spracherkennung vor (' + LNAME[lang] + ') …', false, true);
+      setStatus('Bereite Spracherkennung vor (' + LNAME[lang] + ') …', false, 'info');
       const blobUrl = URL.createObjectURL(blob);
       const m = await voskLib.createModel(blobUrl);
       URL.revokeObjectURL(blobUrl);
@@ -554,7 +561,7 @@
       await getStream(recording);
     } catch (e) {
       listening = false; updateMic();
-      setStatus('Kein Zugriff aufs Mikrofon (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.', false, true);
+      setStatus('Kein Zugriff aufs Mikrofon (' + e.name + '). ' + (/iPhone|iPad/.test(navigator.userAgent) ? 'In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.' : 'Im Browser links in der Adresszeile aufs Mikrofon-/Schloss-Symbol klicken und erlauben. Am Mac außerdem: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon → Browser einschalten, dann Browser neu starten.'), false, true);
       return;
     }
     // Firefox/Desktop: resume() kann ewig hängen → nicht blockieren, nur kurz warten und erneut anstoßen
