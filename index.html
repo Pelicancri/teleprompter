@@ -64,6 +64,7 @@
   #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
+  #heard.msg { white-space: normal; direction: ltr; color: #ffb4a8; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
 </head>
@@ -284,6 +285,7 @@
 
   function handleTranscript(t) {
     const raw = t.trim().split(/\s+/).filter(Boolean);
+    $('heard').classList.remove('msg');
     $('heard').textContent = '‎' + raw.slice(-12).join(' ');
     follow(raw.map(norm).filter(Boolean).slice(-8));
   }
@@ -292,7 +294,9 @@
 
   /* ---------- Speech recognition ---------- */
   let rec = null, listening = false, restartTimer = null;
-  function setStatus(txt, live) {
+  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  function setStatus(txt, live, isMsg) {
+    $('heard').classList.toggle('msg', !!isMsg);
     $('heard').textContent = txt;
     $('dot').classList.toggle('live', !!live);
   }
@@ -314,11 +318,16 @@
       handleTranscript(t);
     };
     rec.onerror = e => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      if (e.error === 'not-allowed') {
         listening = false; updateMic();
-        setStatus('Mikrofon/Spracherkennung nicht erlaubt. Bitte in den Einstellungen freigeben (und Siri aktivieren).');
+        setStatus('[not-allowed] Mikrofon für diese Seite gesperrt. In Safari: „aA“ in der Adressleiste → Website-Einstellungen → Mikrofon → Erlauben. Außerdem: Einstellungen → Apps → Safari → Mikrofon → Fragen/Erlauben.', false, true);
+      } else if (e.error === 'service-not-allowed') {
+        listening = false; updateMic();
+        setStatus('[service-not-allowed] Spracherkennung von iOS blockiert. ' +
+          (standalone ? 'Die App läuft gerade vom Home-Bildschirm – bitte testweise direkt in Safari öffnen. ' : '') +
+          'Prüfen: Einstellungen → Allgemein → Tastatur → „Diktierfunktion“ an; Einstellungen → Siri → Siri an; Bildschirmzeit → Beschränkungen → Siri & Diktierfunktion erlaubt.', false, true);
       } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        setStatus('Fehler: ' + e.error, false);
+        setStatus('Fehler: ' + e.error, false, true);
       }
     };
     rec.onend = () => {
