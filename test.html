@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prompter – Test</title>
+<style>
+  body { margin: 0; padding: calc(16px + env(safe-area-inset-top)) 16px 40px; background: #000; color: #eee; font: 16px -apple-system, sans-serif; }
+  h1 { font-size: 20px; }
+  button { display: block; width: 100%; margin: 10px 0 4px; padding: 14px; font-size: 16px; border-radius: 12px; border: 1px solid #333; background: #222; color: #eee; text-align: left; }
+  .r { font-size: 14px; padding: 4px 4px 8px; color: #aaa; min-height: 1em; }
+  .ok { color: #7bd88f; } .bad { color: #ff8a80; }
+  pre { white-space: pre-wrap; font-size: 12px; color: #888; background: #111; padding: 10px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Test: Mikrofon &amp; Spracherkennung</h1>
+<p>Tippe die Knöpfe nacheinander an. Bei den Sprach-Tests kurz etwas sagen.</p>
+
+<button data-t="mic">1. Mikrofon (ohne Spracherkennung)</button><div class="r" id="r-mic"></div>
+<button data-t="sr-de-cont">2. Spracherkennung Deutsch, durchgehend</button><div class="r" id="r-sr-de-cont"></div>
+<button data-t="sr-de-once">3. Spracherkennung Deutsch, einmalig</button><div class="r" id="r-sr-de-once"></div>
+<button data-t="sr-en">4. Spracherkennung Englisch</button><div class="r" id="r-sr-en"></div>
+<button data-t="sr-nolang">5. Spracherkennung ohne Sprachvorgabe</button><div class="r" id="r-sr-nolang"></div>
+
+<p>Danach bitte einen Screenshot dieser Seite schicken.</p>
+<pre id="info"></pre>
+
+<script>
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const info = document.getElementById('info');
+info.textContent = [
+  'UA: ' + navigator.userAgent,
+  'Sprachen: ' + (navigator.languages || []).join(', '),
+  'SpeechRecognition: ' + (window.SpeechRecognition ? 'ja' : 'nein') + ' / webkit: ' + (window.webkitSpeechRecognition ? 'ja' : 'nein'),
+  'Home-Bildschirm-App: ' + (navigator.standalone ? 'ja' : 'nein'),
+  'HTTPS: ' + (location.protocol === 'https:' ? 'ja' : 'nein'),
+].join('\n');
+
+function out(id, txt, cls) { const el = document.getElementById('r-' + id); el.textContent = txt; el.className = 'r ' + (cls || ''); }
+
+async function micTest() {
+  out('mic', 'frage Mikrofon an …');
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ctx.createAnalyser(); ctx.createMediaStreamSource(s).connect(an);
+    const buf = new Uint8Array(an.fftSize); let peak = 0; const t0 = performance.now();
+    (function loop() {
+      an.getByteTimeDomainData(buf);
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      if (performance.now() - t0 < 3000) { out('mic', 'Mikrofon an – sprich … Pegel ' + peak); requestAnimationFrame(loop); }
+      else { s.getTracks().forEach(t => t.stop()); ctx.close(); out('mic', 'OK – Mikrofon funktioniert (Spitzenpegel ' + peak + ')', 'ok'); }
+    })();
+  } catch (e) { out('mic', 'FEHLER: ' + e.name + ' – ' + e.message, 'bad'); }
+}
+
+function srTest(id, lang, continuous) {
+  if (!SR) { out(id, 'FEHLER: Browser hat keine Spracherkennung', 'bad'); return; }
+  const r = new SR();
+  if (lang) r.lang = lang;
+  r.continuous = continuous; r.interimResults = true;
+  let heard = '', err = '', started = false;
+  r.onstart = () => { started = true; out(id, 'gestartet – sprich …'); };
+  r.onresult = e => { heard = Array.from(e.results).map(x => x[0].transcript).join(' '); out(id, 'hört: ' + heard); };
+  r.onerror = e => { err = e.error + (e.message ? ' (' + e.message + ')' : ''); };
+  r.onend = () => {
+    if (heard) out(id, 'OK – erkannt: „' + heard + '“', 'ok');
+    else if (err) out(id, 'FEHLER: ' + err + (started ? ' (nach Start)' : ' (vor Start)'), 'bad');
+    else out(id, started ? 'gestartet, aber nichts erkannt' : 'beendet ohne Start', 'bad');
+  };
+  out(id, 'starte …');
+  try { r.start(); } catch (e) { out(id, 'FEHLER beim start(): ' + e.message, 'bad'); return; }
+  setTimeout(() => { try { r.stop(); } catch {} }, 6000);
+}
+
+document.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => {
+  const t = b.dataset.t;
+  if (t === 'mic') micTest();
+  if (t === 'sr-de-cont') srTest(t, 'de-DE', true);
+  if (t === 'sr-de-once') srTest(t, 'de-DE', false);
+  if (t === 'sr-en') srTest(t, 'en-US', false);
+  if (t === 'sr-nolang') srTest(t, '', false);
+});
+</script>
+</body>
+</html>
