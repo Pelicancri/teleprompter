@@ -113,7 +113,7 @@
 <body>
 
 <section id="editor">
-  <h1>Sprech-Prompter <small>folgt deiner Stimme · v35</small></h1>
+  <h1>Sprech-Prompter <small>folgt deiner Stimme · v36</small></h1>
   <div id="fmtbar">
     <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
     <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
@@ -253,24 +253,36 @@
   $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
   // Formatierung: Markierung mit **, *, ~~ umschließen (oder wieder entfernen)
   function toggleFmt(mk) {
-    const ta = $('script'), v = ta.value;
+    const ta = $('script'), v = ta.value, L = mk.length;
     let a = ta.selectionStart, b = ta.selectionEnd;
     while (a < b && /\s/.test(v[a])) a++;
     while (b > a && /\s/.test(v[b - 1])) b--;
-    const L = mk.length;
-    const isOn = (x, y) => v.slice(x - L, x) === mk && v.slice(y, y + L) === mk && !(mk === '*' && (v[x - L - 1] === '*' || v[y + L] === '*'));
+    // Marke an Stelle x? (bei '*' nicht Teil von '**' – außer '***' = fett+kursiv)
+    const markAt = (x) => {
+      if (v.slice(x, x + L) !== mk) return false;
+      if (mk !== '*') return true;
+      let n = 0, i = x; while (v[i] === '*') i++; let j = x; while (j > 0 && v[j - 1] === '*') j--; n = i - j;
+      return n === 1 || n === 3;
+    };
     let out, selA, selB;
-    if (a === b) {   // nichts markiert → Marken einfügen, Cursor dazwischen
-      out = v.slice(0, a) + mk + mk + v.slice(a); selA = selB = a + L;
-    } else if (isOn(a, b)) {   // schon formatiert → entfernen
-      out = v.slice(0, a - L) + v.slice(a, b) + v.slice(b + L); selA = a - L; selB = b - L;
-    } else {   // jede Zeile einzeln umschließen
-      const inner = v.slice(a, b).split('\n').map(l => l.trim() ? l.replace(/^(\s*)(.*?)(\s*)$/, (m, x, y, z) => x + mk + y + mk + z) : l).join('\n');
-      out = v.slice(0, a) + inner + v.slice(b); selA = a; selB = a + inner.length;
+    const set = (o, x, y) => { out = o; selA = x; selB = y; };
+    if (a === b) {
+      if (a >= L && v.slice(a - L, a) === mk && v.slice(a, a + L) === mk) set(v.slice(0, a - L) + v.slice(a + L), a - L, a - L);   // leeres Paar wieder weg
+      else set(v.slice(0, a) + mk + mk + v.slice(a), a + L, a + L);                                                                  // Paar einfügen, Cursor dazwischen
+    } else if (a >= L && markAt(a - L) && markAt(b)) {
+      set(v.slice(0, a - L) + v.slice(a, b) + v.slice(b + L), a - L, b - L);              // Marken außen um die Markierung → entfernen
+    } else if (b - a > 2 * L && markAt(a) && markAt(b - L)) {
+      set(v.slice(0, a) + v.slice(a + L, b - L) + v.slice(b), a, b - 2 * L);              // Marken in der Markierung → entfernen
+    } else {
+      const lines = v.slice(a, b).split('\n');
+      const inner = lines.map(l => l.trim() ? l.replace(/^(\s*)(.*?)(\s*)$/, (m, x, y, z) => x + mk + y + mk + z) : l).join('\n');
+      if (lines.length === 1) set(v.slice(0, a) + inner + v.slice(b), a + L, a + inner.length - L);   // nur das Wort bleibt markiert
+      else set(v.slice(0, a) + inner + v.slice(b), a, a + inner.length);
     }
     ta.value = out; ta.focus(); ta.setSelectionRange(selA, selB);
     S.text = out; save();
   }
+
   document.querySelectorAll('#fmtbar button').forEach(btn => {
     // im pointerdown auslösen + preventDefault: Textfeld behält Fokus und Markierung (wichtig am iPhone)
     btn.addEventListener('pointerdown', e => { e.preventDefault(); toggleFmt(btn.dataset.m); });
