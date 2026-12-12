@@ -113,7 +113,7 @@
     <span>Text markieren, dann tippen</span>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
-  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~ – im Prompter erscheint sie ohne Sternchen.</p>
+  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~ – im Prompter erscheint sie ohne Sternchen; Durchgestrichenes wird beim Mitlesen übersprungen.</p>
   <div class="settings">
     <label>Modus
       <select id="mode">
@@ -370,7 +370,8 @@
         if (closes) inDir = false;
         const n = norm(word);
         if (isDir) s.classList.add('dir');
-        else if (n) { s.dataset.t = tokens.length; tokens.push(n); tokSpan.push(spans.length); tokBreak.push(first); first = false; }
+        else if (n && !cls.includes('fs')) { s.dataset.t = tokens.length;   // durchgestrichen = nicht mitlesen
+ tokens.push(n); tokSpan.push(spans.length); tokBreak.push(first); first = false; }
         s.dataset.s = spans.length;
         spans.push(s);
         p.appendChild(s); p.appendChild(document.createTextNode(' '));
