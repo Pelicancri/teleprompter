@@ -44,7 +44,7 @@
 
   /* ---------- Prompter ---------- */
   #prompter { position: fixed; inset: 0; background: var(--bg); --ri: 0px; }
-  #stage { position: absolute; inset: var(--ri); overflow-y: scroll; overflow-x: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #stage { position: absolute; inset: var(--ri); overflow-y: scroll; overflow-x: hidden; scrollbar-width: none; }
   #stage::-webkit-scrollbar { display: none; }
   #text { width: var(--width); margin: 0 auto; padding: 55vh 0 75vh; font-size: var(--font); line-height: 1.35; font-weight: 600; transform-origin: center; }
   #text.mirror { transform: scaleX(-1); }
@@ -75,8 +75,8 @@
   #bar .spacer { flex: 1; }
   #mic.on { background: #c62828; border-color: #e53935; }
   #mic.on::before { content: "● "; }
-  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 15px; color: #c8c8c8; background: linear-gradient(transparent, rgba(0,0,0,.85) 40%); display: flex; gap: 10px; z-index: 5; pointer-events: none; }
-  #status .dot { width: 11px; height: 11px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
+  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
   #heard.msg { white-space: normal; direction: ltr; color: #ffb4a8; }
@@ -332,7 +332,7 @@
       const mk = ringMask(); v.style.webkitMaskImage = mk; v.style.maskImage = mk;
       v.hidden = false;
       const p = v.play(); if (p && p.catch) p.catch(() => {});
-    } else { v.pause(); v.hidden = true; }
+    } else { v.pause(); v.hidden = true; if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }
     const b = $('ringBtn');
     if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '◉ Licht ' + lvl : '◯ Licht'; }
   }
@@ -1103,9 +1103,13 @@
     // Sprachmodell schon vorab laden, damit „Start“ sofort zuhört
     if (S.mode === 'voice' && S.engine === 'vosk') {
       const langs = neededLangs();
-      ensureModels(langs).then(() => {
-        if (!listening) setStatus('Bereit (' + langLabel(langs) + ') – tippe auf „Start“ und fang an zu sprechen.');
-      }, e => setStatus('Fehler beim Laden: ' + e.message, false, true));
+      // erst den Text fertig zeichnen lassen, dann laden (Laden blockiert das iPhone kurz)
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+        if ($('prompter').hidden) return;
+        ensureModels(langs).then(() => {
+          if (!listening) setStatus('Bereit (' + langLabel(langs) + ') – tippe auf „Start“ und fang an zu sprechen.');
+        }, e => setStatus('Fehler beim Laden: ' + e.message, false, true));
+      }, 700)));
     }
   };
   window.__langs = () => ({ needed: neededLangs(), tokLang: tokLang.join('') });
