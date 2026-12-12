@@ -26,7 +26,7 @@
   #editor h1 small { font-weight: 400; color: #888; font-size: 14px; margin-left: 6px; }
   #script { width: 100%; min-height: 42vh; flex: 1; resize: vertical; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 17px; line-height: 1.5; }
   .hint { color: #888; font-size: 13px; margin: -6px 2px 0; }
-  #fmtbar { display: flex; gap: 8px; margin-bottom: -6px; }
+  #fmtbar { display: flex; gap: 8px; margin: -6px -16px -6px; padding: 8px 16px; position: sticky; top: 0; z-index: 10; background: var(--bg, #000); }
   #fmtbar button { min-width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 17px; cursor: pointer; }
   #fmtbar button:active { background: #333; }
   #fmtbar .kw { background: rgba(255,196,0,.35); }
@@ -264,6 +264,16 @@
     }
     ta.value = out; ta.focus(); ta.setSelectionRange(selA, selB);
     S.text = out; save();
+  }
+  // iPhone: bei offener Tastatur verschiebt Safari den sichtbaren Ausschnitt → Leiste mitführen
+  if (window.visualViewport) {
+    const keepBar = () => {
+      const b = $('fmtbar'); b.style.transform = '';
+      const d = visualViewport.offsetTop - b.getBoundingClientRect().top;   // liegt die Leiste über dem sichtbaren Bereich?
+      if (d > 0) b.style.transform = 'translateY(' + d + 'px)';
+    };
+    window.addEventListener('scroll', keepBar, { passive: true });
+    visualViewport.addEventListener('resize', keepBar); visualViewport.addEventListener('scroll', keepBar);
   }
   document.querySelectorAll('#fmtbar button').forEach(btn => {
     btn.addEventListener('mousedown', e => e.preventDefault());   // Markierung im Textfeld behalten
