@@ -605,13 +605,31 @@
       if (!listening || S.engine !== 'vosk') return;
       if (!audioStats.chunks) {
         audioCtx.resume().catch(() => {});
-        setStatus('Audio ist im Browser blockiert. Einmal irgendwo auf die Seite klicken; in Firefox ggf. links in der Adresszeile Audio/Autoplay erlauben.', false, true);
+        audioBlocked = 1;
+        setStatus('Der Browser hält das Audio noch an. Klicke auf „OK“, um es freizugeben.', false, true);
       } else if (audioStats.peak < 0.0005) {
         setStatus('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.', false, true);
       }
     }, 5000);
   }
-  let micCheckTimer = null;
+  let micCheckTimer = null, audioBlocked = 0;
+  // Jeder Klick/Tastendruck während des Zuhörens gibt angehaltenes Audio frei (Firefox, Chrome am Desktop)
+  function unlockAudio() {
+    if (!audioCtx || !listening) return;
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+    if (audioBlocked === 1) {
+      audioBlocked = 2; const before = audioStats.chunks;
+      setTimeout(() => {
+        if (!listening) return;
+        if (audioStats.chunks > before) { audioBlocked = 0; setStatus('Hört zu …', true); return; }
+        setStatus(/Firefox/.test(navigator.userAgent)
+          ? 'Firefox blockiert das Audio. Links in der Adresszeile aufs Symbol (Schloss/Zahnrad) klicken → „Automatische Wiedergabe“ → „Audio und Video erlauben“, dann die Seite neu laden. Alternativ Safari oder Chrome nutzen.'
+          : 'Der Browser blockiert das Audio. In den Website-Einstellungen „Ton/Autoplay erlauben“, dann die Seite neu laden.', false, true);
+      }, 2500);
+    }
+  }
+  document.addEventListener('pointerdown', unlockAudio, true);
+  document.addEventListener('keydown', unlockAudio, true);
   function stopAudio() {
     if (procNode) { procNode.onaudioprocess = null; try { procNode.disconnect(); } catch {} procNode = null; }
     if (sinkNode) { try { sinkNode.disconnect(); } catch {} sinkNode = null; }
