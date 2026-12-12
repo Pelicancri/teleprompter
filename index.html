@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Prompter">
+<meta name="theme-color" content="#000000">
+<title>Sprech-Prompter</title>
+<style>
+  :root {
+    --bg: #000; --fg: #f2f2f2; --dim: #5c5c5c; --accent: #ffd23f; --panel: #141414; --line: #2a2a2a;
+    --font: 44px; --width: 92%; --readline: 30%;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Editor ---------- */
+  #editor { max-width: 900px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; min-height: 100%; }
+  #editor h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  #editor h1 small { font-weight: 400; color: #888; font-size: 14px; margin-left: 6px; }
+  #script { width: 100%; min-height: 42vh; flex: 1; resize: vertical; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 17px; line-height: 1.5; }
+  .hint { color: #888; font-size: 13px; margin: -6px 2px 0; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .settings label { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #aaa; }
+  .settings label.row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .settings select { background: #222; border: 1px solid #333; border-radius: 8px; padding: 6px; color: var(--fg); font-size: 15px; }
+  .settings input[type=range] { width: 100%; accent-color: var(--accent); }
+  .settings input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+  .val { color: var(--fg); }
+  #go { background: var(--accent); color: #000; border: 0; border-radius: 14px; padding: 16px; font-size: 19px; font-weight: 700; cursor: pointer; }
+  #support { font-size: 13px; color: #c88; }
+
+  /* ---------- Prompter ---------- */
+  #prompter { position: fixed; inset: 0; background: var(--bg); }
+  #stage { position: absolute; inset: 0; overflow-y: scroll; overflow-x: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #stage::-webkit-scrollbar { display: none; }
+  #text { width: var(--width); margin: 0 auto; padding: 55vh 0 75vh; font-size: var(--font); line-height: 1.35; font-weight: 600; transform-origin: center; }
+  #text.mirror { transform: scaleX(-1); }
+  #text p { margin: 0 0 0.7em; }
+  .w { transition: color .25s; border-radius: 6px; }
+  .w.read { color: var(--dim); }
+  .w.cur { color: var(--accent); }
+  .w.dir { color: #6fa8dc; font-style: italic; font-weight: 400; font-size: .7em; }
+  #marker { position: absolute; left: 0; right: 0; top: var(--readline); height: 0; pointer-events: none; }
+  #marker::before { content: ""; position: absolute; left: 0; top: -14px; border: 14px solid transparent; border-left: 18px solid var(--accent); opacity: .85; }
+  #marker::after { content: ""; position: absolute; left: 22px; right: 0; top: 0; border-top: 1px dashed rgba(255,210,63,.25); }
+  .fade-top, .fade-bot { position: absolute; left: 0; right: 0; pointer-events: none; }
+  .fade-top { top: 0; height: 14%; background: linear-gradient(#000, transparent); }
+  .fade-bot { bottom: 0; height: 18%; background: linear-gradient(transparent, #000); }
+
+  #bar { position: absolute; left: 0; right: 0; top: 0; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(20,20,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .3s, transform .3s; z-index: 5; }
+  #bar.hide { opacity: 0; transform: translateY(-100%); pointer-events: none; }
+  #bar button { background: #262626; border: 1px solid #333; border-radius: 10px; min-width: 44px; height: 44px; padding: 0 12px; font-size: 16px; cursor: pointer; }
+  #bar .spacer { flex: 1; }
+  #mic.on { background: #c62828; border-color: #e53935; }
+  #mic.on::before { content: "● "; }
+  #status { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
+  #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
+  #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
+  #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
+</style>
+</head>
+<body>
+
+<section id="editor">
+  <h1>Sprech-Prompter <small>folgt deiner Stimme</small></h1>
+  <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
+  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen.</p>
+  <div class="settings">
+    <label>Modus
+      <select id="mode">
+        <option value="voice">Stimme folgen (Spracherkennung)</option>
+        <option value="auto">Auto-Scroll (feste Geschwindigkeit)</option>
+      </select>
+    </label>
+    <label>Sprache
+      <select id="lang">
+        <option value="de-DE">Deutsch</option>
+        <option value="de-AT">Deutsch (AT)</option>
+        <option value="de-CH">Deutsch (CH)</option>
+        <option value="en-US">English (US)</option>
+        <option value="en-GB">English (UK)</option>
+      </select>
+    </label>
+    <label>Schriftgröße <span class="val" id="fontVal"></span>
+      <input type="range" id="font" min="20" max="110" step="2">
+    </label>
+    <label>Textbreite <span class="val" id="widthVal"></span>
+      <input type="range" id="width" min="40" max="100" step="2">
+    </label>
+    <label>Lesezeile (von oben) <span class="val" id="lineVal"></span>
+      <input type="range" id="readline" min="15" max="60" step="1">
+    </label>
+    <label>Auto-Scroll-Tempo <span class="val" id="speedVal"></span>
+      <input type="range" id="speed" min="10" max="200" step="5">
+    </label>
+    <label class="row">Spiegeln (für Glas-Prompter) <input type="checkbox" id="mirror"></label>
+  </div>
+  <div id="support"></div>
+  <button id="go">▶ Prompter starten</button>
+</section>
+
+<section id="prompter" hidden>
+  <div id="stage"><div id="text"></div></div>
+  <div class="fade-top"></div><div class="fade-bot"></div>
+  <div id="marker"></div>
+  <div id="bar">
+    <button id="back" title="Zurück zum Editor">✕</button>
+    <button id="mic" title="Start / Stopp">Start</button>
+    <button id="restart" title="Zum Anfang">⟲</button>
+    <button id="prev" title="Einen Satz zurück">⇡</button>
+    <div class="spacer"></div>
+    <button id="smaller" title="Kleiner">A−</button>
+    <button id="bigger" title="Größer">A+</button>
+    <button id="flip" title="Spiegeln">⇋</button>
+  </div>
+  <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
+  <div id="progress"></div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const STORE = 'sprechprompter.v1';
+  const DEFAULTS = {
+    text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
+    mode: 'voice', lang: 'de-DE', font: 44, width: 92, readline: 30, speed: 50, mirror: false
+  };
+  let S = Object.assign({}, DEFAULTS);
+  try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
+
+  /* ---------- Editor bindings ---------- */
+  const fields = ['mode', 'lang', 'font', 'width', 'readline', 'speed'];
+  $('script').value = S.text;
+  fields.forEach(f => { $(f).value = S[f]; });
+  $('mirror').checked = !!S.mirror;
+  function showVals() {
+    $('fontVal').textContent = S.font + ' px';
+    $('widthVal').textContent = S.width + ' %';
+    $('lineVal').textContent = S.readline + ' %';
+    $('speedVal').textContent = S.speed + ' px/s';
+  }
+  showVals();
+  $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
+  fields.forEach(f => $(f).addEventListener('input', e => {
+    S[f] = (f === 'mode' || f === 'lang') ? e.target.value : Number(e.target.value);
+    showVals(); applyStyle(); save();
+  }));
+  $('mirror').addEventListener('change', e => { S.mirror = e.target.checked; applyStyle(); save(); });
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) $('support').textContent = 'Hinweis: Dieser Browser unterstützt keine Spracherkennung. Auf dem iPhone bitte Safari nutzen (und Siri muss aktiviert sein). Auto-Scroll funktioniert überall.';
+
+  function applyStyle() {
+    const r = document.documentElement.style;
+    r.setProperty('--font', S.font + 'px');
+    r.setProperty('--width', S.width + '%');
+    r.setProperty('--readline', S.readline + '%');
+    $('text').classList.toggle('mirror', !!S.mirror);
+  }
+  applyStyle();
+
+  /* ---------- Text processing ---------- */
+  const norm = w => w.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
+  let spans = [];      // all word spans
+  let tokens = [];     // normalized spoken words (matchable only)
+  let tokSpan = [];    // tokens[i] -> span index
+  let pos = 0;         // index into tokens: next word to be spoken
+
+  function build() {
+    const box = $('text');
+    box.innerHTML = '';
+    spans = []; tokens = []; tokSpan = [];
+    let inDir = false;
+    S.text.split(/\n\s*\n|\n/).forEach(par => {
+      if (!par.trim()) return;
+      const p = document.createElement('p');
+      par.split(/\s+/).filter(Boolean).forEach(word => {
+        const s = document.createElement('span');
+        s.className = 'w';
+        s.textContent = word;
+        const opens = word.includes('['), closes = word.includes(']');
+        const isDir = inDir || opens;
+        if (opens && !closes) inDir = true;
+        if (closes) inDir = false;
+        const n = norm(word);
+        if (isDir) s.classList.add('dir');
+        else if (n) { s.dataset.t = tokens.length; tokens.push(n); tokSpan.push(spans.length); }
+        s.dataset.s = spans.length;
+        spans.push(s);
+        p.appendChild(s); p.appendChild(document.createTextNode(' '));
+      });
+      box.appendChild(p);
+    });
+  }
+
+  function setPos(p, instant) {
+    p = Math.max(0, Math.min(tokens.length, p));
+    const oldSpan = pos < tokens.length ? tokSpan[pos] : spans.length;
+    const newSpan = p < tokens.length ? tokSpan[p] : spans.length;
+    const a = Math.min(oldSpan, newSpan), b = Math.max(oldSpan, newSpan);
+    for (let i = Math.max(0, a - 1); i <= Math.min(spans.length - 1, b + 1); i++) {
+      spans[i].classList.toggle('read', i < newSpan);
+      spans[i].classList.remove('cur');
+    }
+    pos = p;
+    if (newSpan < spans.length) spans[newSpan].classList.add('cur');
+    $('progress').style.width = (tokens.length ? (100 * pos / tokens.length) : 0) + '%';
+    scrollToPos(instant);
+  }
+
+  /* ---------- Smooth scrolling ---------- */
+  const stage = $('stage');
+  let target = 0, animating = false, userScrollUntil = 0;
+  function scrollToPos(instant) {
+    if (S.mode === 'auto') return;
+    const si = pos < tokens.length ? tokSpan[pos] : (tokSpan[tokens.length - 1] ?? 0);
+    const el = spans[si];
+    if (!el) return;
+    target = Math.max(0, el.offsetTop - stage.clientHeight * S.readline / 100 + el.offsetHeight * 0.15);
+    if (instant) { stage.scrollTop = target; return; }
+    if (!animating) { animating = true; requestAnimationFrame(tick); }
+  }
+  function tick() {
+    if (performance.now() < userScrollUntil) { animating = false; return; }
+    const d = target - stage.scrollTop;
+    if (Math.abs(d) < 0.5) { stage.scrollTop = target; animating = false; return; }
+    stage.scrollTop += d * 0.12;
+    requestAnimationFrame(tick);
+  }
+  ['touchstart', 'wheel'].forEach(ev => stage.addEventListener(ev, () => { userScrollUntil = performance.now() + 1500; }, { passive: true }));
+
+  /* ---------- Fuzzy matching ---------- */
+  function lev(a, b) {
+    const m = a.length, n = b.length;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j), cur = new Array(n + 1);
+    for (let i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= n; j++)
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      [prev, cur] = [cur, prev];
+    }
+    return prev[n];
+  }
+  function sim(a, b) {
+    if (a === b) return 1;
+    if (a.length < 3 || b.length < 3) return 0;
+    if (b.startsWith(a) && a.length >= 4) return 0.8;           // unvollständiges Zwischenergebnis
+    const s = 1 - lev(a, b) / Math.max(a.length, b.length);
+    return s >= 0.7 ? s : 0;
+  }
+
+  const LOOKBACK = 6, LOOKAHEAD = 30, CONTEXT = 4;
+  function follow(spoken) {
+    if (!spoken.length || !tokens.length) return;
+    const last = spoken.length - 1, K = Math.min(CONTEXT, spoken.length);
+    let best = -1, bestScore = -Infinity;
+    const lo = Math.max(0, pos - LOOKBACK), hi = Math.min(tokens.length - 1, pos + LOOKAHEAD);
+    for (let e = lo; e <= hi; e++) {
+      const s0 = sim(spoken[last], tokens[e]);
+      if (!s0) continue;
+      let score = s0;
+      for (let k = 1; k < K && e - k >= 0; k++) {
+        const s = sim(spoken[last - k], tokens[e - k]);
+        if (s) score += s * (1 - k * 0.15);
+      }
+      const dist = e - pos;
+      const need = dist <= 2 ? 0.9 : dist <= 8 ? 1.6 : 2.3;
+      if (score < need) continue;
+      const final = score - (dist >= 0 ? dist * 0.04 : -dist * 0.08);
+      if (final > bestScore) { bestScore = final; best = e; }
+    }
+    if (best >= 0 && best + 1 > pos) setPos(best + 1);
+  }
+
+  function handleTranscript(t) {
+    const raw = t.trim().split(/\s+/).filter(Boolean);
+    $('heard').textContent = '‎' + raw.slice(-12).join(' ');
+    follow(raw.map(norm).filter(Boolean).slice(-8));
+  }
+  window.__simulate = handleTranscript;           // zum Testen
+  window.__pos = () => pos;
+
+  /* ---------- Speech recognition ---------- */
+  let rec = null, listening = false, restartTimer = null;
+  function setStatus(txt, live) {
+    $('heard').textContent = txt;
+    $('dot').classList.toggle('live', !!live);
+  }
+  function startListening() {
+    if (!SR) { setStatus('Spracherkennung nicht verfügbar – bitte Safari auf dem iPhone verwenden oder Auto-Scroll wählen.'); return; }
+    listening = true; updateMic();
+    startRec();
+  }
+  function startRec() {
+    rec = new SR();
+    rec.lang = S.lang;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => setStatus('Hört zu …', true);
+    rec.onresult = e => {
+      let t = '';
+      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
+      handleTranscript(t);
+    };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        listening = false; updateMic();
+        setStatus('Mikrofon/Spracherkennung nicht erlaubt. Bitte in den Einstellungen freigeben (und Siri aktivieren).');
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        setStatus('Fehler: ' + e.error, false);
+      }
+    };
+    rec.onend = () => {
+      $('dot').classList.remove('live');
+      if (listening) { clearTimeout(restartTimer); restartTimer = setTimeout(() => { if (listening) startRec(); }, 200); }
+    };
+    try { rec.start(); } catch (err) { setStatus('Start fehlgeschlagen: ' + err.message); }
+  }
+  function stopListening() {
+    listening = false; clearTimeout(restartTimer);
+    if (rec) { try { rec.stop(); } catch {} }
+    updateMic(); setStatus('Pausiert.', false);
+  }
+
+  /* ---------- Auto-scroll mode ---------- */
+  let autoRun = false, lastT = 0, autoAcc = 0;
+  function autoTick(t) {
+    if (!autoRun) return;
+    const dt = lastT ? (t - lastT) / 1000 : 0; lastT = t;
+    if (performance.now() > userScrollUntil) {
+      autoAcc += S.speed * dt;
+      const step = Math.floor(autoAcc); autoAcc -= step;
+      stage.scrollTop += step;
+    }
+    requestAnimationFrame(autoTick);
+  }
+
+  /* ---------- Prompter controls ---------- */
+  function running() { return S.mode === 'auto' ? autoRun : listening; }
+  function updateMic() {
+    const on = running();
+    $('mic').classList.toggle('on', on);
+    $('mic').textContent = on ? 'Stopp' : 'Start';
+    if (on) keepAwake();
+  }
+  $('mic').onclick = () => {
+    if (S.mode === 'auto') {
+      autoRun = !autoRun; lastT = 0;
+      if (autoRun) requestAnimationFrame(autoTick);
+      setStatus(autoRun ? 'Auto-Scroll läuft' : 'Pausiert.', autoRun);
+      updateMic();
+    } else listening ? stopListening() : startListening();
+  };
+  $('restart').onclick = () => { setPos(0, true); stage.scrollTop = 0; };
+  $('prev').onclick = () => {
+    // zurück zum Anfang des aktuellen bzw. vorherigen Satzes
+    let i = Math.max(0, pos - 2);
+    while (i > 0 && !/[.!?:]$/.test(spans[tokSpan[i - 1]].textContent)) i--;
+    setPos(i);
+    if (S.mode !== 'auto') return;
+    stage.scrollTop = Math.max(0, spans[tokSpan[i]].offsetTop - stage.clientHeight * S.readline / 100);
+  };
+  $('smaller').onclick = () => { S.font = Math.max(20, S.font - 4); $('font').value = S.font; showVals(); applyStyle(); save(); setPos(pos, true); };
+  $('bigger').onclick = () => { S.font = Math.min(110, S.font + 4); $('font').value = S.font; showVals(); applyStyle(); save(); setPos(pos, true); };
+  $('flip').onclick = () => { S.mirror = !S.mirror; $('mirror').checked = S.mirror; applyStyle(); save(); };
+  $('back').onclick = () => {
+    stopListening(); autoRun = false; releaseAwake();
+    $('prompter').hidden = true; $('editor').hidden = false;
+  };
+
+  // Tippen auf ein Wort = dort weiterlesen; Tippen auf freie Fläche = Leiste ein/aus
+  stage.addEventListener('click', e => {
+    const w = e.target.closest('.w');
+    if (w && w.dataset.t !== undefined) { userScrollUntil = 0; setPos(Number(w.dataset.t)); return; }
+    $('bar').classList.toggle('hide');
+  });
+
+  $('go').onclick = () => {
+    S.text = $('script').value; save();
+    $('editor').hidden = true; $('prompter').hidden = false;
+    $('bar').classList.remove('hide');
+    applyStyle(); build(); pos = 0; setPos(0, true);
+    if (S.mode === 'auto') stage.scrollTop = 0;
+    setStatus(S.mode === 'auto' ? 'Auto-Scroll – tippe auf „Start“.' : 'Bereit – tippe auf „Start“ und fang an zu sprechen.');
+    updateMic();
+  };
+  window.addEventListener('resize', () => { if (!$('prompter').hidden) setPos(pos, true); });
+
+  /* ---------- Display wach halten ---------- */
+  let lock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch {}
+  }
+  function releaseAwake() { if (lock) { lock.release(); lock = null; } }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running()) keepAwake(); });
+})();
+</script>
+</body>
+</html>
