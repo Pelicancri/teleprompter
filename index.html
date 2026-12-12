@@ -55,6 +55,14 @@
   #backup button { flex: 1; min-width: 140px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 16px; cursor: pointer; }
   #backup .hint { margin: 0 2px; }
   #bkMsg { color: var(--accent); }
+  #dlg { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.6); display: flex; align-items: flex-start; justify-content: center; padding: max(60px, env(safe-area-inset-top)) 16px 16px; }
+  #dlg[hidden] { display: none; }
+  #dlgBox { width: 100%; max-width: 420px; background: #1c1c1e; border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; color: #fff; }
+  #dlgText { font-size: 17px; line-height: 1.35; }
+  #dlgInput { height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #000; color: #fff; font-size: 17px; padding: 0 12px; }
+  #dlgBtns { display: flex; gap: 10px; }
+  #dlgBtns button { flex: 1; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 16px; cursor: pointer; }
+  #dlgYes { background: var(--accent) !important; color: #000 !important; font-weight: 700; border: 0 !important; }
   #go { background: var(--accent); color: #000; border: 0; border-radius: 14px; padding: 16px; font-size: 19px; font-weight: 700; cursor: pointer; }
   #support { font-size: 13px; color: #c88; }
 
@@ -127,7 +135,7 @@
 <body>
 
 <section id="editor">
-  <h1>Sprech-Prompter <small>folgt deiner Stimme · v39</small></h1>
+  <h1>Sprech-Prompter <small>folgt deiner Stimme · v40</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -209,6 +217,14 @@
   </div>
 </section>
 
+<div id="dlg" hidden>
+  <form id="dlgBox" method="dialog">
+    <div id="dlgText"></div>
+    <input id="dlgInput" type="text" autocomplete="off" enterkeyhint="done">
+    <div id="dlgBtns"><button type="button" id="dlgNo">Abbrechen</button><button type="submit" id="dlgYes">OK</button></div>
+  </form>
+</div>
+
 <section id="prompter" hidden>
   <div id="stage"><div id="text"></div></div>
   <div class="fade-top"></div><div class="fade-bot"></div>
@@ -254,6 +270,23 @@
     if (q.has('t1')) ['hdrring', 'ringlight'].forEach(id => { const e = $(id); if (e) e.remove(); });
     if (q.has('t2')) { const e = $('alert'); if (e) e.remove(); } }
   const STORE = 'sprechprompter.v1';
+  // eigenes Fenster statt prompt()/confirm() – die blockiert das iPhone teils (v. a. als Home-Bildschirm-App)
+  function dialog(text, value, yesLabel) {
+    return new Promise(resolve => {
+      const d = $('dlg'), inp = $('dlgInput'), withInput = value !== undefined && value !== null;
+      $('dlgText').textContent = text;
+      inp.hidden = !withInput; inp.value = withInput ? value : '';
+      $('dlgYes').textContent = yesLabel || 'OK';
+      d.hidden = false;
+      if (withInput) setTimeout(() => { inp.focus(); inp.select(); }, 50);
+      const done = (res) => { d.hidden = true; $('dlgBox').onsubmit = null; $('dlgNo').onclick = null; d.onclick = null; resolve(res); };
+      $('dlgBox').onsubmit = (e) => { e.preventDefault(); done(withInput ? inp.value : true); };
+      $('dlgNo').onclick = () => done(withInput ? null : false);
+      d.onclick = (e) => { if (e.target === d) done(withInput ? null : false); };
+    });
+  }
+  const askText = (text, value) => dialog(text, value, 'OK');
+  const askYes = (text, yes) => dialog(text, null, yes || 'Ja');
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
     mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 2.4, ringV: 5, font: 44, width: 92, readline: 30, speed: 50, mirror: false
@@ -320,8 +353,8 @@
   }
   const newId = () => 'p' + Date.now().toString(36);
   $('projSel').addEventListener('change', e => loadProject(e.target.value));
-  $('projNew').addEventListener('click', () => {
-    const name = prompt('Name für das neue Projekt:', 'Text ' + (P.list.length + 1));
+  $('projNew').addEventListener('click', async () => {
+    const name = await askText('Name für das neue Projekt:', 'Text ' + (P.list.length + 1));
     if (name === null) return;
     save();
     const id = newId();
@@ -334,13 +367,13 @@
     P.list.push({ id, name: curProj().name + ' (Kopie)', data: Object.assign({}, S) });
     loadProject(id);
   });
-  $('projRen').addEventListener('click', () => {
-    const name = prompt('Neuer Name:', curProj().name);
+  $('projRen').addEventListener('click', async () => {
+    const name = await askText('Neuer Name:', curProj().name);
     if (name === null || !name.trim()) return;
     curProj().name = name.trim(); save(); fillProjSel();
   });
-  $('projDel').addEventListener('click', () => {
-    if (!confirm('Projekt „' + curProj().name + '“ wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
+  $('projDel').addEventListener('click', async () => {
+    if (!await askYes('Projekt „' + curProj().name + '“ wirklich löschen? Das lässt sich nicht rückgängig machen.', 'Löschen')) return;
     P.list = P.list.filter(x => x.id !== P.cur);
     if (!P.list.length) P.list.push({ id: newId(), name: 'Mein Text', data: Object.assign({}, DEFAULTS) });
     P.cur = P.list[0].id;
@@ -380,7 +413,7 @@
     const same = (a, b) => a.data.text === b.data.text;
     const fresh = list.filter(x => !P.list.some(y => same(x, y)));
     if (!fresh.length) { msg('Alle ' + list.length + ' Projekt(e) aus der Datei sind schon vorhanden.'); return; }
-    if (!confirm(fresh.length + ' Projekt(e) aus der Sicherung hinzufügen? Deine vorhandenen Projekte bleiben erhalten.')) return;
+    if (!await askYes(fresh.length + ' Projekt(e) aus der Sicherung hinzufügen? Deine vorhandenen Projekte bleiben erhalten.', 'Hinzufügen')) return;
     let firstId = null;
     // unbenutztes Beispielprojekt (frisches Gerät) durch die Sicherung ersetzen
     if (P.list.length === 1 && P.list[0].data.text === DEFAULTS.text) P.list = [];
@@ -1162,8 +1195,8 @@
     catch (e) { if (e.name !== 'AbortError') setStatus('Teilen fehlgeschlagen: ' + e.message, false, true); }
   };
   $('saveDl').addEventListener('click', () => { lastSaved = true; });
-  $('saveDrop').onclick = () => {
-    if (!lastSaved && !confirm('Video wirklich verwerfen?')) return;
+  $('saveDrop').onclick = async () => {
+    if (!lastSaved && !await askYes('Video wirklich verwerfen?', 'Verwerfen')) return;
     lastVideo = null; if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = null; }
     $('savebox').hidden = true;
   };
@@ -1243,10 +1276,10 @@
   $('narrow').onclick = () => setWidth(S.width - 8);
   $('wide').onclick = () => setWidth(S.width + 8);
   $('flip').onclick = () => { S.mirror = !S.mirror; $('mirror').checked = S.mirror; applyStyle(); save(); };
-  $('back').onclick = () => {
+  $('back').onclick = async () => {
     if (recording) stopRecording();
     if (lastVideo && !lastSaved) {
-      if (!confirm('Das letzte Video ist noch nicht gesichert und geht verloren. Trotzdem zurück?')) { $('savebox').hidden = false; return; }
+      if (!await askYes('Das letzte Video ist noch nicht gesichert und geht verloren. Trotzdem zurück?', 'Zurück')) { $('savebox').hidden = false; return; }
       lastVideo = null; $('savebox').hidden = true;
     }
     stopListening(); autoRun = false; releaseAwake();
