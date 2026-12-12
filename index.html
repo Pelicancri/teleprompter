@@ -193,14 +193,14 @@
   const STORE = 'sprechprompter.v1';
   const DEFAULTS = {
     text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 0.8, ringV: 3, font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 1.2, ringV: 4, font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
   if (!['de', 'en', 'mixed'].includes(S.lang)) S.lang = String(S.lang).slice(0, 2) === 'en' ? 'en' : 'de';
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
-  if (S.ringV !== 3) { S.ringWidth = 0.8; S.ringV = 3; }   // Ring war zu breit → neuer, sehr schmaler Standard
+  if (S.ringV !== 4) { S.ringWidth = 1.2; S.ringV = 4; }   // neuer Standard: schmaler Ring
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   /* ---------- Editor bindings ---------- */
@@ -237,7 +237,7 @@
     $('text').classList.toggle('mirror', !!S.mirror);
     applyRing();
   }
-  const RING_NAMES = ['aus', 'Stufe 1 (Weiß)', 'Stufe 2 (HDR, heller)', 'Stufe 3 (HDR, maximal)'];
+  const RING_NAMES = ['aus', 'Stufe 1 (hell)', 'Stufe 2 (heller)', 'Stufe 3 (maximal)'];
   const RING_STEPS = 3;
   const RING_WHITE = { warm: '#fff6e6', cool: '#ffffff' };
   // Maske für den HDR-Ring: Rahmen mit runder, weicher Innenkante (in echten Pixeln, wird bei Größenänderung neu gebaut)
@@ -255,11 +255,11 @@
   function applyRing(fromTap) {
     const r = $('ringlight'), pr = $('prompter'), v = $('hdrring'); if (!r || !pr || !v) return;
     const lvl = S.ring || 0;
-    r.hidden = !lvl;                                   // Weiß-Ring (Stufe 1 und Unterlage für HDR)
+    r.hidden = !lvl;                                   // Weiß-Ring als Unterlage (falls HDR nicht läuft)
     r.style.setProperty('--rw', S.ringWidth + 'vmin');
     r.style.setProperty('--rc', RING_WHITE[S.ringColor === 'cool' ? 'cool' : 'warm']);
     pr.style.setProperty('--ri', '0px');   // Prompter-Fläche bleibt in voller Größe
-    if (lvl >= 2) {
+    if (lvl >= 1) {
       const src = 'light/hdr-' + lvl + '.mp4';
       if (!v.src.endsWith(src)) v.src = src;
       const mk = ringMask(); v.style.webkitMaskImage = mk; v.style.maskImage = mk;
@@ -269,7 +269,7 @@
     const b = $('ringBtn');
     if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '◉ Licht ' + lvl : '◯ Licht'; }
   }
-  window.addEventListener('resize', () => { if ((S.ring || 0) >= 2) applyRing(); });
+  window.addEventListener('resize', () => { if ((S.ring || 0) >= 1) applyRing(); });
   applyStyle();
 
   /* ---------- Text processing ---------- */
