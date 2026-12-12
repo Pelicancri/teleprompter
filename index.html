@@ -31,7 +31,12 @@
   #fmtbar button:active { background: #333; }
   #fmtbar .kw { background: rgba(255,196,0,.35); }
   #fmtbar .fb { font-weight: 900; } #fmtbar .fi { font-style: italic; font-family: Georgia, serif; } #fmtbar .fs { text-decoration: line-through; }
-  #fmtbar.kbd { position: fixed; left: 0; right: 0; top: 0; margin: 0; z-index: 50; padding: 8px 12px; border-top: 1px solid var(--line); background: #111; }
+  #fmtbar.kbd { position: fixed; left: 0; right: 0; top: 0; margin: 0; z-index: 50; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #111; }
+  #fmtspace { height: 0; }
+  #projbar { display: flex; gap: 8px; align-items: center; }
+  #projbar select { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 16px; padding: 0 10px; }
+  #projbar button { height: 40px; min-width: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; padding: 0 10px; cursor: pointer; }
+  #script { scroll-margin-top: 70px; }
   #fmtbar.kbd span { display: none; }
   #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -113,7 +118,15 @@
 <body>
 
 <section id="editor">
-  <h1>Sprech-Prompter <small>folgt deiner Stimme · v36</small></h1>
+  <h1>Sprech-Prompter <small>folgt deiner Stimme · v37</small></h1>
+  <div id="projbar">
+    <select id="projSel" title="Projekt wählen"></select>
+    <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
+    <button type="button" id="projDup" title="Projekt duplizieren">⧉</button>
+    <button type="button" id="projRen" title="Umbenennen">✎</button>
+    <button type="button" id="projDel" title="Projekt löschen">🗑</button>
+  </div>
+  <div id="fmtspace"></div>
   <div id="fmtbar">
     <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
     <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
@@ -232,7 +245,24 @@
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
   if (S.ringV !== 5) { S.ringWidth = 2.4; S.ringV = 5; }   // neuer Standard-Ring
-  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
+  // Projekte: mehrere Texte mit eigenen Einstellungen. S ist immer das aktuelle Projekt.
+  const PSTORE = STORE + '.projects';
+  let P = null;
+  try { P = JSON.parse(localStorage.getItem(PSTORE) || 'null'); } catch {}
+  if (!P || !Array.isArray(P.list) || !P.list.length) {
+    P = { cur: 'p1', list: [{ id: 'p1', name: 'Mein Text', data: Object.assign({}, S) }] };
+  }
+  if (!P.list.some(x => x.id === P.cur)) P.cur = P.list[0].id;
+  const curProj = () => P.list.find(x => x.id === P.cur);
+  const save = () => {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(S));
+      curProj().data = Object.assign({}, S);
+      localStorage.setItem(PSTORE, JSON.stringify(P));
+    } catch {}
+  };
+  // aktuelles Projekt beim Start laden (falls die zuletzt gespeicherten Einstellungen zu einem anderen gehören)
+  Object.assign(S, DEFAULTS, curProj().data);
 
   /* ---------- Editor bindings ---------- */
   const fields = ['mode', 'lang', 'engine', 'camera', 'ringColor', 'ringWidth', 'font', 'width', 'readline', 'speed'];
@@ -251,6 +281,54 @@
   }
   showVals();
   $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
+
+  /* ---------- Projekte ---------- */
+  function projName(t) { const l = (t || '').replace(/[*~=\[\]]/g, '').split('\n').find(x => x.trim()) || ''; return l.trim().slice(0, 30) || 'Neuer Text'; }
+  function fillProjSel() {
+    const sel = $('projSel'); sel.innerHTML = '';
+    P.list.forEach(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; sel.appendChild(o); });
+    sel.value = P.cur;
+  }
+  function loadProject(id) {
+    save();                                   // aktuelles sichern
+    P.cur = id;
+    S = Object.assign({}, DEFAULTS, curProj().data);
+    $('script').value = S.text;
+    fields.forEach(f => { $(f).value = S[f]; });
+    $('mirror').checked = !!S.mirror;
+    $('showPreview').checked = !!S.showPreview;
+    showVals(); applyStyle(); save(); fillProjSel();
+  }
+  const newId = () => 'p' + Date.now().toString(36);
+  $('projSel').addEventListener('change', e => loadProject(e.target.value));
+  $('projNew').addEventListener('click', () => {
+    const name = prompt('Name für das neue Projekt:', 'Text ' + (P.list.length + 1));
+    if (name === null) return;
+    save();
+    const id = newId();
+    P.list.push({ id, name: name.trim() || 'Text ' + (P.list.length + 1), data: Object.assign({}, S, { text: '' }) });   // Einstellungen übernehmen, Text leer
+    loadProject(id); $('script').focus();
+  });
+  $('projDup').addEventListener('click', () => {
+    save();
+    const id = newId();
+    P.list.push({ id, name: curProj().name + ' (Kopie)', data: Object.assign({}, S) });
+    loadProject(id);
+  });
+  $('projRen').addEventListener('click', () => {
+    const name = prompt('Neuer Name:', curProj().name);
+    if (name === null || !name.trim()) return;
+    curProj().name = name.trim(); save(); fillProjSel();
+  });
+  $('projDel').addEventListener('click', () => {
+    if (!confirm('Projekt „' + curProj().name + '“ wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
+    P.list = P.list.filter(x => x.id !== P.cur);
+    if (!P.list.length) P.list.push({ id: newId(), name: 'Mein Text', data: Object.assign({}, DEFAULTS) });
+    P.cur = P.list[0].id;
+    S = Object.assign({}, DEFAULTS, curProj().data);
+    loadProject(P.cur);
+  });
+  fillProjSel();
   // Formatierung: Markierung mit **, *, ~~ umschließen (oder wieder entfernen)
   function toggleFmt(mk) {
     const ta = $('script'), v = ta.value, L = mk.length;
@@ -288,18 +366,18 @@
     btn.addEventListener('pointerdown', e => { e.preventDefault(); toggleFmt(btn.dataset.m); });
     btn.addEventListener('mousedown', e => e.preventDefault());
   });
-  // iPhone/iPad: beim Bearbeiten sitzt die Leiste direkt über der Tastatur (wie in Notizen)
+  // iPhone/iPad: beim Bearbeiten bleibt die Leiste oben am sichtbaren Bereich, auch wenn die Tastatur die Seite verschiebt
   if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
     const bar = $('fmtbar'), ta = $('script');
     const place = () => {
       if (!bar.classList.contains('kbd')) return;
       const vv = visualViewport;
-      bar.style.transform = 'translateY(' + Math.round(vv.offsetTop + vv.height - bar.offsetHeight) + 'px)';
+      bar.style.transform = 'translateY(' + Math.round(vv.offsetTop) + 'px)';   // oberer Rand des sichtbaren Bereichs
     };
-    ta.addEventListener('focus', () => { bar.classList.add('kbd'); place(); setTimeout(place, 300); setTimeout(place, 700); });
+    ta.addEventListener('focus', () => { $('fmtspace').style.height = bar.offsetHeight + 'px'; bar.classList.add('kbd'); place(); setTimeout(place, 300); setTimeout(place, 700); });
     ta.addEventListener('blur', () => setTimeout(() => {
       if (document.activeElement === ta) return;
-      bar.classList.remove('kbd'); bar.style.transform = '';
+      bar.classList.remove('kbd'); bar.style.transform = ''; $('fmtspace').style.height = '0';
     }, 150));
     visualViewport.addEventListener('resize', place);
     visualViewport.addEventListener('scroll', place);
