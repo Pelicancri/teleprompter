@@ -112,7 +112,7 @@
       <input type="range" id="font" min="20" max="110" step="2">
     </label>
     <label>Textbreite <span class="val" id="widthVal"></span>
-      <input type="range" id="width" min="40" max="100" step="2">
+      <input type="range" id="width" min="30" max="100" step="2">
     </label>
     <label>Lesezeile (von oben) <span class="val" id="lineVal"></span>
       <input type="range" id="readline" min="15" max="60" step="1">
@@ -146,6 +146,8 @@
     <div class="spacer"></div>
     <button id="smaller" title="Kleiner">A−</button>
     <button id="bigger" title="Größer">A+</button>
+    <button id="narrow" title="Text schmaler (mehr Rand)">→|←</button>
+    <button id="wide" title="Text breiter (weniger Rand)">←|→</button>
     <button id="flip" title="Spiegeln">⇋</button>
   </div>
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
@@ -724,6 +726,13 @@
   };
   $('smaller').onclick = () => { S.font = Math.max(20, S.font - 4); $('font').value = S.font; showVals(); applyStyle(); save(); setPos(pos, true); };
   $('bigger').onclick = () => { S.font = Math.min(110, S.font + 4); $('font').value = S.font; showVals(); applyStyle(); save(); setPos(pos, true); };
+  function setWidth(w) {
+    S.width = Math.max(30, Math.min(100, w)); $('width').value = S.width; showVals(); applyStyle(); save();
+    setPos(pos, true);
+    if (!listening && !autoRun) setStatus('\u200ETextbreite ' + S.width + ' %\u200E');
+  }
+  $('narrow').onclick = () => setWidth(S.width - 8);
+  $('wide').onclick = () => setWidth(S.width + 8);
   $('flip').onclick = () => { S.mirror = !S.mirror; $('mirror').checked = S.mirror; applyStyle(); save(); };
   $('back').onclick = () => {
     if (recording) stopRecording();
