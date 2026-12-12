@@ -81,8 +81,10 @@
   #savebox button, #savebox a { display: block; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid #333; background: #262626; color: #eee; font-size: 16px; text-decoration: none; cursor: pointer; }
   #savebox .primary { background: var(--accent); color: #000; border: 0; font-weight: 700; }
   /* Ringlicht: Leuchtrahmen rund um den Bildschirm, Mitte bleibt dunkel */
-  #ringlight { position: absolute; inset: 0; pointer-events: none; z-index: 6; --rw: 10vmin; --rc: #fff6e6;
-    box-shadow: inset 0 0 0 var(--rw) var(--rc), inset 0 0 calc(var(--rw) * .35) calc(var(--rw) * 1.05) var(--rc); }
+  #ringlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 6; --rw: 10vmin; --rc: #fff6e6; }
+  /* Innenfläche mit runden Ecken ausgespart; der Ring ist ihr Schatten nach außen, die Kante läuft weich aus */
+  #ringlight::before { content: ""; position: absolute; inset: var(--rw); border-radius: calc(var(--rw) * .9 + 3vmin);
+    box-shadow: 0 0 0 100vmax var(--rc), inset 0 0 calc(var(--rw) * .8) calc(var(--rw) * .12) var(--rc); }
   #ringBtn.on { background: #fff3e0; color: #000; border-color: #fff; }
   #progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; z-index: 6; transition: width .3s; }
 </style>
@@ -240,7 +242,7 @@
     r.hidden = !lvl;
     r.style.setProperty('--rw', S.ringWidth + 'vmin');
     if (lvl) r.style.setProperty('--rc', RING_COLORS[S.ringColor === 'cool' ? 'cool' : 'warm'][lvl - 1]);
-    pr.style.setProperty('--ri', lvl ? (S.ringWidth * 1.25) + 'vmin' : '0px');   // Inhalt rückt nach innen
+    pr.style.setProperty('--ri', lvl ? (S.ringWidth * 1.45) + 'vmin' : '0px');   // Inhalt rückt nach innen
     const b = $('ringBtn');
     if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '◉ Licht ' + lvl : '◯ Licht'; }
   }
