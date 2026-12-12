@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Prompter">
 <meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Sprech-Prompter</title>
 <style>
   :root {
@@ -46,6 +49,12 @@
   .settings input[type=range] { width: 100%; accent-color: var(--accent); }
   .settings input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
   .val { color: var(--fg); }
+  #backup { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; display: flex; flex-direction: column; gap: 10px; }
+  #backup .bk-title { font-weight: 650; font-size: 16px; }
+  #backup .bk-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  #backup button { flex: 1; min-width: 140px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 16px; cursor: pointer; }
+  #backup .hint { margin: 0 2px; }
+  #bkMsg { color: var(--accent); }
   #go { background: var(--accent); color: #000; border: 0; border-radius: 14px; padding: 16px; font-size: 19px; font-weight: 700; cursor: pointer; }
   #support { font-size: 13px; color: #c88; }
 
@@ -118,7 +127,7 @@
 <body>
 
 <section id="editor">
-  <h1>Sprech-Prompter <small>folgt deiner Stimme · v37</small></h1>
+  <h1>Sprech-Prompter <small>folgt deiner Stimme · v39</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -188,6 +197,16 @@
   </div>
   <div id="support"></div>
   <button id="go">▶ Prompter starten</button>
+  <div id="backup">
+    <div class="bk-title">Projekte sichern</div>
+    <div class="bk-row">
+      <button type="button" id="bkSave">⤓ Alle sichern</button>
+      <button type="button" id="bkLoad">⤒ Wiederherstellen</button>
+      <input type="file" id="bkFile" accept=".json,application/json" hidden>
+    </div>
+    <p class="hint">Speichert alle Projekte (Texte, Markierungen, Einstellungen) als Datei, z. B. in iCloud Drive. Mit „Wiederherstellen“ holst du sie zurück, auch auf ein anderes Gerät. Vorhandene Projekte bleiben erhalten.</p>
+    <p class="hint" id="bkMsg"></p>
+  </div>
 </section>
 
 <section id="prompter" hidden>
@@ -257,7 +276,7 @@
   const save = () => {
     try {
       localStorage.setItem(STORE, JSON.stringify(S));
-      curProj().data = Object.assign({}, S);
+      const c = curProj(); if (c) c.data = Object.assign({}, S);
       localStorage.setItem(PSTORE, JSON.stringify(P));
     } catch {}
   };
@@ -329,6 +348,52 @@
     loadProject(P.cur);
   });
   fillProjSel();
+
+  /* ---------- Sichern / Wiederherstellen ---------- */
+  $('bkSave').addEventListener('click', async () => {
+    save();
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    const fname = 'Sprech-Prompter-Projekte-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+    const json = JSON.stringify({ app: 'sprech-prompter', version: 1, saved: d.toISOString(), projects: P.list.map(x => ({ name: x.name, data: x.data })) }, null, 1);
+    const file = new File([json], fname, { type: 'application/json' });
+    const msg = t => { $('bkMsg').textContent = t; };
+    // iPhone: Teilen-Menü → „In Dateien sichern“ (iCloud Drive); sonst normaler Download
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ files: [file], title: fname }); msg(P.list.length + ' Projekt(e) gesichert.'); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    msg(P.list.length + ' Projekt(e) als „' + fname + '“ gesichert.');
+  });
+  $('bkLoad').addEventListener('click', () => { $('bkFile').value = ''; $('bkFile').click(); });
+  $('bkFile').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const msg = t => { $('bkMsg').textContent = t; };
+    let list;
+    try {
+      const j = JSON.parse(await f.text());
+      list = (j && Array.isArray(j.projects)) ? j.projects : null;
+      if (!list || !list.length || !list.every(x => x && typeof x.name === 'string' && x.data && typeof x.data.text === 'string')) throw new Error('kein gültiges Backup');
+    } catch (err) { msg('Diese Datei ist keine Sicherung vom Sprech-Prompter.'); return; }
+    save();
+    const same = (a, b) => a.data.text === b.data.text;
+    const fresh = list.filter(x => !P.list.some(y => same(x, y)));
+    if (!fresh.length) { msg('Alle ' + list.length + ' Projekt(e) aus der Datei sind schon vorhanden.'); return; }
+    if (!confirm(fresh.length + ' Projekt(e) aus der Sicherung hinzufügen? Deine vorhandenen Projekte bleiben erhalten.')) return;
+    let firstId = null;
+    // unbenutztes Beispielprojekt (frisches Gerät) durch die Sicherung ersetzen
+    if (P.list.length === 1 && P.list[0].data.text === DEFAULTS.text) P.list = [];
+    fresh.forEach((x, i) => {
+      let name = x.name.slice(0, 80) || 'Projekt';
+      if (P.list.some(y => y.name === name)) name += ' (wiederhergestellt)';
+      const id = 'p' + Date.now().toString(36) + i;
+      if (!firstId) firstId = id;
+      P.list.push({ id, name, data: Object.assign({}, DEFAULTS, x.data) });
+    });
+    loadProject(firstId);
+    msg(fresh.length + ' Projekt(e) wiederhergestellt' + (fresh.length < list.length ? ' (' + (list.length - fresh.length) + ' waren schon vorhanden).' : '.'));
+  });
   // Formatierung: Markierung mit **, *, ~~ umschließen (oder wieder entfernen)
   function toggleFmt(mk) {
     const ta = $('script'), v = ta.value, L = mk.length;
