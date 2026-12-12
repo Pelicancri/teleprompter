@@ -32,7 +32,7 @@
   #fmtbar { display: flex; gap: 8px; margin: -6px -16px -6px; padding: 8px 16px; position: sticky; top: 0; z-index: 10; background: var(--bg, #000); }
   #fmtbar button { min-width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 17px; cursor: pointer; }
   #fmtbar button:active { background: #333; }
-  #fmtbar .kw { background: rgba(var(--acc), .35); }
+  #fmtbar .kw { background: var(--accent); border-color: var(--accent); color: #fff; }
   #fmtbar .fb { font-weight: 900; } #fmtbar .fi { font-style: italic; font-family: Georgia, serif; } #fmtbar .fs { text-decoration: line-through; }
   #fmtbar.kbd { position: fixed; left: 0; right: 0; top: 0; margin: 0; z-index: 50; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #111; }
   #fmtspace { height: 0; }
@@ -141,7 +141,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v43</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v44</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -154,7 +154,7 @@
     <button type="button" class="fb" data-m="**" title="Fett (⌘B)">B</button>
     <button type="button" class="fi" data-m="*" title="Kursiv (⌘I)">I</button>
     <button type="button" class="fs" data-m="~~" title="Durchgestrichen (⌘⇧X)">S</button>
-    <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin" aria-label="Schlüsselwort">🔑</button>
+    <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin" aria-label="Schlüsselwort"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style="vertical-align:middle"><circle cx="7.5" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 12h10M18 12v4M21 12v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     <span>Text markieren, dann tippen</span>
     <button type="button" id="fmtDone" aria-label="Fertig">✓ Fertig</button>
   </div>
