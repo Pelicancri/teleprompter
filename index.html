@@ -66,8 +66,13 @@
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
   #heard.msg { white-space: normal; direction: ltr; color: #ffb4a8; }
   #rec.on { background: #c62828; border-color: #e53935; }
-  #preview { position: absolute; right: 10px; top: calc(70px + env(safe-area-inset-top)); width: 26%; max-width: 220px; border-radius: 12px; border: 2px solid #c62828; z-index: 4; background: #111; object-fit: cover; }
+  #pvwrap { position: absolute; right: 10px; bottom: calc(34px + env(safe-area-inset-bottom)); width: 24%; max-width: 200px; z-index: 7; touch-action: none; cursor: grab; }
+  #preview { display: block; width: 100%; border-radius: 12px; border: 2px solid #c62828; background: #111; object-fit: cover; opacity: .9; pointer-events: none; }
   #preview.front { transform: scaleX(-1); }
+  #pvwrap .hint { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 10px; color: #888; pointer-events: none; }
+  #pvwrap.mini { width: 46px; height: 46px; }
+  #pvwrap.mini #preview { width: 46px; height: 46px; border-radius: 50%; }
+  #pvwrap.mini .hint { display: none; }
   #savebox { position: absolute; inset: 0; z-index: 20; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 20px; }
   #savebox .card { background: #1b1b1b; border: 1px solid #333; border-radius: 16px; padding: 18px; width: min(420px, 100%); display: flex; flex-direction: column; gap: 10px; }
   #savebox h2 { margin: 0 0 4px; font-size: 19px; }
@@ -145,7 +150,7 @@
   </div>
   <div id="status"><span class="dot" id="dot"></span><span id="heard">Bereit – tippe auf „Start“.</span></div>
   <div id="progress"></div>
-  <video id="preview" muted playsinline autoplay hidden></video>
+  <div id="pvwrap" hidden><video id="preview" muted playsinline autoplay></video><div class="hint">ziehen · tippen = klein</div></div>
   <div id="savebox" hidden>
     <div class="card">
       <h2>Video fertig</h2>
@@ -599,7 +604,7 @@
     catch (e) { throw new Error('Kein Zugriff auf die Kamera (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Kamera und Mikrofon → Erlauben.'); }
     if (!recording) return;
     const pv = $('preview');
-    pv.srcObject = st; pv.classList.toggle('front', S.camera !== 'back'); pv.hidden = !S.showPreview;
+    pv.srcObject = st; pv.classList.toggle('front', S.camera !== 'back'); $('pvwrap').hidden = !S.showPreview; placePreview();
     pv.play().catch(() => {});
     const type = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
     recChunks = [];
@@ -619,7 +624,7 @@
     else { releaseStream(); }
   }
   function finishRecording(type) {
-    $('preview').hidden = true; $('preview').srcObject = null;
+    $('pvwrap').hidden = true; $('preview').srcObject = null;
     if (!listening) releaseStream();
     recorder = null;
     if (!type || !recChunks.length) return;
@@ -656,6 +661,41 @@
     $('savebox').hidden = true;
   };
   $('saveClose').onclick = () => { $('savebox').hidden = true; };
+
+  /* Vorschau: verschieben (ziehen) und ein-/ausklappen (tippen); Position wird gemerkt */
+  function placePreview() {
+    const w = $('pvwrap');
+    w.classList.toggle('mini', !!S.pvMini);
+    if (S.pvX == null) { w.style.left = ''; w.style.top = ''; w.style.right = ''; w.style.bottom = ''; return; }
+    const r = w.getBoundingClientRect();
+    const x = Math.min(Math.max(0, S.pvX * innerWidth), innerWidth - r.width);
+    const y = Math.min(Math.max(0, S.pvY * innerHeight), innerHeight - r.height);
+    w.style.right = 'auto'; w.style.bottom = 'auto'; w.style.left = x + 'px'; w.style.top = y + 'px';
+  }
+  (() => {
+    const w = $('pvwrap'); let sx, sy, ox, oy, moved = false, down = false;
+    w.addEventListener('pointerdown', e => {
+      down = true; moved = false; sx = e.clientX; sy = e.clientY;
+      const r = w.getBoundingClientRect(); ox = r.left; oy = r.top;
+      w.setPointerCapture(e.pointerId); e.preventDefault();
+    });
+    w.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 8) return;
+      moved = true;
+      const r = w.getBoundingClientRect();
+      const x = Math.min(Math.max(0, ox + dx), innerWidth - r.width), y = Math.min(Math.max(0, oy + dy), innerHeight - r.height);
+      w.style.right = 'auto'; w.style.bottom = 'auto'; w.style.left = x + 'px'; w.style.top = y + 'px';
+    });
+    w.addEventListener('pointerup', e => {
+      if (!down) return; down = false;
+      if (moved) { const r = w.getBoundingClientRect(); S.pvX = r.left / innerWidth; S.pvY = r.top / innerHeight; }
+      else { S.pvMini = !S.pvMini; placePreview(); }
+      save();
+    });
+    window.addEventListener('resize', () => { if (!w.hidden) placePreview(); });
+  })();
 
   /* ---------- Prompter controls ---------- */
   function running() { return S.mode === 'auto' ? autoRun : listening; }
