@@ -44,11 +44,9 @@
   #script:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--acc), .25); }
   select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   ::selection { background: rgba(var(--acc), .45); color: #fff; }
-  #accentRow { display: flex; gap: 10px; }
-  #accentRow button { flex: 1; height: 44px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
-  #accentRow button i { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
-  #accentRow button.on { border-color: var(--accent); }
   #fmtbar.kbd span { display: none; }
+  #fmtDone { display: none; }
+  #fmtbar.kbd #fmtDone { display: block; margin-left: auto; width: auto !important; padding: 0 14px; background: var(--accent) !important; color: #000 !important; border: 0 !important; font-weight: 700; }
   #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   .settings label { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #aaa; }
@@ -143,7 +141,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">Sprech-Prompter <small>folgt deiner Stimme · v41</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">Sprech-Prompter <small>folgt deiner Stimme · v42</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -158,17 +156,11 @@
     <button type="button" class="fs" data-m="~~" title="Durchgestrichen (⌘⇧X)">S</button>
     <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin" aria-label="Schlüsselwort">🔑</button>
     <span>Text markieren, dann tippen</span>
+    <button type="button" id="fmtDone" aria-label="Fertig">✓ Fertig</button>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
   <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin.</p>
   <div class="settings">
-    <label>Farbe
-      <div id="accentRow">
-        <button type="button" data-acc="tuerkis"><i style="background:#5fd6c4"></i>Türkis</button>
-        <button type="button" data-acc="mint"><i style="background:#a8e6b8"></i>Pastellgrün</button>
-        <button type="button" data-acc="gelb"><i style="background:#ffd23f"></i>Gelb</button>
-      </div>
-    </label>
     <label>Modus
       <select id="mode">
         <option value="voice">Stimme folgen (Spracherkennung)</option>
@@ -285,17 +277,6 @@
     if (q.has('t1')) ['hdrring', 'ringlight'].forEach(id => { const e = $(id); if (e) e.remove(); });
     if (q.has('t2')) { const e = $('alert'); if (e) e.remove(); } }
   const STORE = 'sprechprompter.v1';
-  // Akzentfarbe (gilt für die ganze App, nicht pro Projekt)
-  const ACCENTS = { tuerkis: ['#5fd6c4', '95, 214, 196'], mint: ['#a8e6b8', '168, 230, 184'], gelb: ['#ffd23f', '255, 196, 0'] };
-  function applyAccent(k) {
-    if (!ACCENTS[k]) k = 'tuerkis';
-    const r = document.documentElement.style;
-    r.setProperty('--accent', ACCENTS[k][0]); r.setProperty('--acc', ACCENTS[k][1]);
-    document.querySelectorAll('#accentRow button').forEach(b => b.classList.toggle('on', b.dataset.acc === k));
-    try { localStorage.setItem(STORE + '.accent', k); } catch {}
-  }
-  document.querySelectorAll('#accentRow button').forEach(b => b.addEventListener('click', e => { e.preventDefault(); applyAccent(b.dataset.acc); }));
-  applyAccent((() => { try { return localStorage.getItem(STORE + '.accent'); } catch { return null; } })());
   // eigenes Fenster statt prompt()/confirm() – die blockiert das iPhone teils (v. a. als Home-Bildschirm-App)
   function dialog(text, value, yesLabel) {
     return new Promise(resolve => {
@@ -485,7 +466,7 @@
     S.text = out; save();
   }
 
-  document.querySelectorAll('#fmtbar button').forEach(btn => {
+  document.querySelectorAll('#fmtbar button[data-m]').forEach(btn => {
     // im pointerdown auslösen + preventDefault: Textfeld behält Fokus und Markierung (wichtig am iPhone)
     btn.addEventListener('pointerdown', e => { e.preventDefault(); toggleFmt(btn.dataset.m); });
     btn.addEventListener('mousedown', e => e.preventDefault());
@@ -503,6 +484,8 @@
       if (document.activeElement === ta) return;
       bar.classList.remove('kbd'); bar.style.transform = ''; $('fmtspace').style.height = '0';
     }, 150));
+    // eigener Fertig-Knopf: Tastatur schließen (die iPhone-Leiste mit dem Haken fehlt teils)
+    $('fmtDone').addEventListener('pointerdown', e => { e.preventDefault(); ta.blur(); });
     visualViewport.addEventListener('resize', place);
     visualViewport.addEventListener('scroll', place);
   }
