@@ -68,7 +68,11 @@
   #pdlgText { font-size: 16px; line-height: 1.4; }
   #pdlgArea { min-height: 120px; max-height: 40vh; overflow: auto; border-radius: 10px; border: 1px solid var(--accent); background: #000; color: #fff; font-size: 17px; padding: 12px; -webkit-user-select: text; user-select: text; }
   #pdlgArea:empty::before { content: 'Hier einfügen …'; color: #666; }
-  #pasteRich { height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; cursor: pointer; }
+  #importRow { display: flex; gap: 10px; }
+  #importRow button { flex: 1; }
+  #importMsg { color: var(--accent); }
+  #script.drop { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--acc), .35); }
+  #pasteRich, #fileOpen { height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; cursor: pointer; }
   #dlgBox { width: 100%; max-width: 420px; background: #1c1c1e; border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; color: #fff; }
   #dlgText { font-size: 17px; line-height: 1.35; }
   #dlgInput { height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #000; color: #fff; font-size: 17px; padding: 0 12px; }
@@ -147,7 +151,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v49</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v50</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -165,8 +169,13 @@
     <button type="button" id="fmtDone" aria-label="Fertig">✓ Fertig</button>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
-  <button type="button" id="pasteRich">📋 Formatiert einfügen (aus Pages, Word …)</button>
-  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin. Kopierst du Text aus Pages, Word, Notizen o. Ä. hinein, bleibt die Formatierung erhalten – <u>Unterstrichenes</u> wird zum Schlüsselwort.</p>
+  <div id="importRow">
+    <button type="button" id="pasteRich">📋 Formatiert einfügen</button>
+    <button type="button" id="fileOpen">📄 Datei öffnen</button>
+    <input type="file" id="fileIn" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  </div>
+  <p class="hint" id="importMsg" hidden></p>
+  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin. Mit „Formatiert einfügen“ oder „Datei öffnen“ (Word, RTF, Text; am Laptop auch per Ziehen ins Textfeld) bleibt die Formatierung erhalten – <u>Unterstrichenes</u> wird zum Schlüsselwort.</p>
   <div class="settings">
     <label>Modus
       <select id="mode">
@@ -412,6 +421,143 @@
     out = out.replace(/\n +/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
     return found ? out : null;
   }
+  /* ---------- Dokumente importieren (.docx, .rtf, .txt, .md, .html) ---------- */
+  const escH = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const wrapH = (t, f) => { let h = escH(t); if (f.b) h = '<b>' + h + '</b>'; if (f.i) h = '<i>' + h + '</i>'; if (f.s) h = '<s>' + h + '</s>'; if (f.u) h = '<u>' + h + '</u>'; return h; };
+  async function unzipEntry(buf, name) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf);
+    let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('keine ZIP-Datei');
+    let off = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+    for (let k = 0; k < n; k++) {
+      const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true);
+      const nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true);
+      const lho = dv.getUint32(off + 42, true);
+      const fname = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nl));
+      if (fname === name) {
+        const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+        const data = u8.subarray(start, start + csize);
+        if (method === 0) return new TextDecoder().decode(data);
+        const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return await new Response(ds).text();
+      }
+      off += 46 + nl + xl + cl;
+    }
+    throw new Error(name + ' fehlt');
+  }
+  async function docxToHtml(buf) {
+    const xml = new DOMParser().parseFromString(await unzipEntry(buf, 'word/document.xml'), 'application/xml');
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const on = (rPr, tag) => { const el = rPr && rPr.getElementsByTagNameNS(W, tag)[0]; if (!el) return false; const v = el.getAttributeNS(W, 'val') || el.getAttribute('w:val'); return !(v === '0' || v === 'false' || v === 'none'); };
+    let html = '';
+    for (const p of xml.getElementsByTagNameNS(W, 'p')) {
+      let line = '';
+      for (const r of p.getElementsByTagNameNS(W, 'r')) {
+        const rPr = r.getElementsByTagNameNS(W, 'rPr')[0];
+        const f = { b: on(rPr, 'b'), i: on(rPr, 'i'), s: on(rPr, 'strike') || on(rPr, 'dstrike'), u: on(rPr, 'u') };
+        let t = '';
+        for (const c of r.childNodes) {
+          if (c.localName === 't') t += c.textContent;
+          else if (c.localName === 'tab') t += ' ';
+          else if (c.localName === 'br' || c.localName === 'cr') { if (t) line += wrapH(t, f); t = ''; line += '<br>'; }
+        }
+        if (t) line += wrapH(t, f);
+      }
+      html += '<p>' + line + '</p>';
+    }
+    return html;
+  }
+  function rtfToHtml(rtf) {
+    let i = 0, html = '<p>', text = '';
+    const stack = []; let st = { b: false, i: false, s: false, u: false, skip: false, uc: 1 };
+    const flush = () => { if (text) { if (!st.skip) html += wrapH(text, st); text = ''; } };
+    const SKIP = /^(fonttbl|colortbl|stylesheet|info|pict|object|header|footer|footnote|listtable|listoverridetable|rsidtbl|generator|themedata|colorschememapping|latentstyles|datastore|xmlnstbl|expandedcolortbl)$/;
+    while (i < rtf.length) {
+      const ch = rtf[i];
+      if (ch === '{') { flush(); stack.push(Object.assign({}, st)); i++; continue; }
+      if (ch === '}') { flush(); st = stack.pop() || st; i++; continue; }
+      if (ch === '\\') {
+        const nx = rtf[i + 1];
+        if (nx === '\\' || nx === '{' || nx === '}') { text += nx; i += 2; continue; }
+        if (nx === '*') { flush(); st.skip = true; i += 2; continue; }
+        if (nx === "'") { if (!st.skip) text += new TextDecoder('windows-1252').decode(new Uint8Array([parseInt(rtf.substr(i + 2, 2), 16)])); i += 4; continue; }
+        if (nx === '\n' || nx === '\r') { flush(); html += '</p><p>'; i += 2; continue; }
+        const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 40));
+        if (!m) { i += 2; continue; }
+        i += m[0].length;
+        const w = m[1], arg = m[2] === undefined ? null : parseInt(m[2], 10);
+        if (SKIP.test(w)) { flush(); st.skip = true; continue; }
+        if (w === 'par' || w === 'sect' || w === 'page') { flush(); html += '</p><p>'; continue; }
+        if (w === 'line') { flush(); html += '<br>'; continue; }
+        if (w === 'tab') { text += ' '; continue; }
+        if (w === 'u') { if (!st.skip) text += String.fromCharCode(arg < 0 ? arg + 65536 : arg); i += st.uc; continue; }  // \uN + Ersatzzeichen überspringen
+        if (w === 'uc') { st.uc = arg; continue; }
+        if (w === 'emdash') { text += '—'; continue; } if (w === 'endash') { text += '–'; continue; }
+        if (w === 'lquote') { text += '‘'; continue; } if (w === 'rquote') { text += '’'; continue; }
+        if (w === 'ldblquote') { text += '“'; continue; } if (w === 'rdblquote') { text += '”'; continue; }
+        if (w === 'b') { flush(); st.b = arg !== 0; continue; }
+        if (w === 'i') { flush(); st.i = arg !== 0; continue; }
+        if (w === 'strike' || w === 'striked') { flush(); st.s = arg !== 0; continue; }
+        if (w === 'ul' || w === 'uld' || w === 'uldb' || w === 'ulw') { flush(); st.u = arg !== 0; continue; }
+        if (w === 'ulnone') { flush(); st.u = false; continue; }
+        if (w === 'plain') { flush(); st.b = st.i = st.s = st.u = false; continue; }
+        if (w === 'pard') continue;
+        continue;
+      }
+      if (ch === '\r' || ch === '\n') { i++; continue; }
+      text += ch; i++;
+    }
+    flush();
+    return html + '</p>';
+  }
+  async function fileToText(f) {
+    const name = (f.name || '').toLowerCase();
+    if (/\.(pages|key|numbers)$/.test(name) || f.type === 'application/vnd.apple.pages')
+      throw new Error('Pages-Dateien kann die App nicht direkt lesen. In Pages: Teilen → Exportieren → Word (oder RTF), dann diese Datei öffnen.');
+    if (/\.docx$/.test(name) || /wordprocessingml/.test(f.type)) return htmlToMarked(await docxToHtml(await f.arrayBuffer())) || (await docxToHtml(await f.arrayBuffer())).replace(/<[^>]+>/g, m => /^<\/?p>|<br>$/.test(m) ? '\n' : '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    if (/\.doc$/.test(name)) throw new Error('Alte .doc-Dateien gehen nicht. Bitte als .docx oder RTF speichern.');
+    if (/\.pdf$/.test(name)) throw new Error('PDF geht leider nicht. Bitte als Word (.docx), RTF oder Text exportieren.');
+    const raw = await f.text();
+    if (/\.rtf$/.test(name) || /rtf/.test(f.type) || raw.startsWith('{\\rtf')) { const h = rtfToHtml(raw); return htmlToMarked(h) || new DOMParser().parseFromString(h.replace(/<\/p><p>/g, '\n'), 'text/html').body.textContent; }
+    if (/\.html?$/.test(name) || /html/.test(f.type)) return htmlToMarked(raw) || new DOMParser().parseFromString(raw, 'text/html').body.innerText;
+    return raw.replace(/\r\n?/g, '\n');
+  }
+  function insertImported(txt, at) {
+    const ta = $('script');
+    txt = txt.replace(/\n{3,}/g, '\n\n').trim();
+    if (!txt) return;
+    if (ta.value.trim() === '' || ta.value === DEFAULTS.text) ta.value = txt;           // leer oder Beispieltext → ersetzen
+    else {
+      const [a, b] = at || [ta.value.length, ta.value.length];
+      const pre = ta.value.slice(0, a), post = ta.value.slice(b);
+      ta.value = pre + (pre && !/\n$/.test(pre) ? '\n\n' : '') + txt + (post && !/^\n/.test(post) ? '\n\n' : '') + post;
+    }
+    S.text = ta.value; save();
+  }
+  async function importFile(f, at) {
+    const msg = $('importMsg');
+    try { insertImported(await fileToText(f), at); msg.textContent = '„' + f.name + '“ übernommen.'; }
+    catch (err) { msg.textContent = err.message && /Pages|doc|PDF/.test(err.message) ? err.message : 'Diese Datei konnte nicht gelesen werden (' + (err.message || err) + ').'; }
+    msg.hidden = false; clearTimeout(importFile.t); importFile.t = setTimeout(() => { msg.hidden = true; }, 8000);
+  }
+  let fileAt = null;
+  $('fileOpen').addEventListener('click', () => {
+    const ta = $('script'); fileAt = document.activeElement === ta ? [ta.selectionStart, ta.selectionEnd] : null;
+    $('fileIn').value = ''; $('fileIn').click();
+  });
+  $('fileIn').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) importFile(f, fileAt); });
+  // Datei ins Textfeld ziehen
+  const ta0 = $('script');
+  const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  ta0.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); ta0.classList.add('drop'); } });
+  ta0.addEventListener('dragleave', () => ta0.classList.remove('drop'));
+  ta0.addEventListener('drop', e => {
+    ta0.classList.remove('drop');
+    if (!hasFiles(e) || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    importFile(e.dataTransfer.files[0], [ta0.selectionStart, ta0.selectionEnd]);
+  });
+
   // Formatiert einfügen über ein Feld, das Formatierung annimmt (das iPhone liefert sie ins Textfeld oft nicht)
   let pasteAt = null;
   $('pasteRich').addEventListener('click', () => {
