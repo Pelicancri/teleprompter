@@ -141,7 +141,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v46</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v47</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -340,6 +340,71 @@
   }
   showVals();
   $('script').addEventListener('input', e => { S.text = e.target.value; save(); });
+  // Einfügen mit Formatierung (Notizen, Pages, Word, Google Docs, Mail): fett/kursiv/durchgestrichen → **, *, ~~
+  function htmlToMarked(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const BLOCK = /^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|PRE|UL|OL|TABLE|SECTION|ARTICLE)$/;
+    const runs = [];   // {t, b, i, s} bzw. {nl: n}
+    let found = false;
+    const nl = (n) => { const l = runs[runs.length - 1]; if (!runs.length) return; if (l.nl) l.nl = Math.max(l.nl, n); else runs.push({ nl: n }); };
+    function walk(node, st) {
+      if (node.nodeType === 3) {
+        const t = node.nodeValue.replace(/[\r\n\t ]+/g, ' ');
+        if (t) runs.push({ t, b: st.b, i: st.i, s: st.s });
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName;
+      if (/^(STYLE|SCRIPT|HEAD|TITLE|META|LINK|XML)$/.test(tag) || tag.includes(':')) return;
+      if (tag === 'BR') { runs.push({ nl: 1, hard: true }); return; }
+      const n = Object.assign({}, st);
+      if (tag === 'B' || tag === 'STRONG' || /^H[1-6]$/.test(tag)) n.b = true;
+      if (tag === 'I' || tag === 'EM') n.i = true;
+      if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') n.s = true;
+      const css = node.style;
+      if (css) {
+        const fw = css.fontWeight;
+        if (fw) n.b = fw === 'bold' || fw === 'bolder' || parseInt(fw, 10) >= 600;
+        if (css.fontStyle) n.i = css.fontStyle === 'italic' || css.fontStyle === 'oblique';
+        const td = (css.textDecorationLine || css.textDecoration || '');
+        if (td.includes('line-through')) n.s = true;
+      }
+      const block = BLOCK.test(tag);
+      if (block) nl(tag === 'LI' || tag === 'DIV' || tag === 'TR' ? 1 : 2);
+      for (const c of node.childNodes) walk(c, n);
+      if (block) nl(tag === 'LI' || tag === 'DIV' || tag === 'TR' ? 1 : 2);
+    }
+    walk(doc.body, { b: false, i: false, s: false });
+    // gleiche Formatierung zusammenfassen, Marken um die Wörter (nicht um Leerzeichen) setzen
+    let out = '';
+    let cur = null;
+    const flush = () => {
+      if (!cur) return;
+      const m = (cur.s ? '~~' : '') + (cur.b ? '**' : '') + (cur.i ? '*' : '');
+      const close = (cur.i ? '*' : '') + (cur.b ? '**' : '') + (cur.s ? '~~' : '');
+      if (m) found = true;
+      out += m ? cur.t.replace(/^(\s*)(.*?)(\s*)$/s, (x, a, b, c) => b ? a + m + b + close + c : x) : cur.t;
+      cur = null;
+    };
+    for (const r of runs) {
+      if (r.nl) { flush(); out = out.replace(/ +$/, ''); out += '\n'.repeat(r.nl); continue; }
+      if (cur && cur.b === r.b && cur.i === r.i && cur.s === r.s) cur.t += r.t;
+      else { flush(); cur = { t: r.t, b: r.b, i: r.i, s: r.s }; }
+    }
+    flush();
+    out = out.replace(/\n +/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
+    return found ? out : null;
+  }
+  $('script').addEventListener('paste', e => {
+    const cd = e.clipboardData; if (!cd) return;
+    const html = cd.getData('text/html'); if (!html) return;
+    let txt = null; try { txt = htmlToMarked(html); } catch {}
+    if (!txt) return;                       // keine Formatierung → normales Einfügen
+    e.preventDefault();
+    const ta = $('script');
+    ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end');
+    S.text = ta.value; save();
+  });
 
   /* ---------- Projekte ---------- */
   function projName(t) { const l = (t || '').replace(/[*~=\[\]]/g, '').split('\n').find(x => x.trim()) || ''; return l.trim().slice(0, 30) || 'Neuer Text'; }
