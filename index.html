@@ -151,7 +151,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v50</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v51</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -172,10 +172,10 @@
   <div id="importRow">
     <button type="button" id="pasteRich">📋 Formatiert einfügen</button>
     <button type="button" id="fileOpen">📄 Datei öffnen</button>
-    <input type="file" id="fileIn" accept=".docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+    <input type="file" id="fileIn" accept=".pages,.docx,.rtf,.txt,.md,.html,.htm,text/plain,text/rtf,text/html,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.apple.pages,application/x-iwork-pages-sffpages" hidden>
   </div>
   <p class="hint" id="importMsg" hidden></p>
-  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin. Mit „Formatiert einfügen“ oder „Datei öffnen“ (Word, RTF, Text; am Laptop auch per Ziehen ins Textfeld) bleibt die Formatierung erhalten – <u>Unterstrichenes</u> wird zum Schlüsselwort.</p>
+  <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin. Mit „Formatiert einfügen“ oder „Datei öffnen“ (Pages, Word, RTF, Text; am Laptop auch per Ziehen ins Textfeld) bleibt die Formatierung erhalten – <u>Unterstrichenes</u> wird zum Schlüsselwort.</p>
   <div class="settings">
     <label>Modus
       <select id="mode">
@@ -424,7 +424,7 @@
   /* ---------- Dokumente importieren (.docx, .rtf, .txt, .md, .html) ---------- */
   const escH = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const wrapH = (t, f) => { let h = escH(t); if (f.b) h = '<b>' + h + '</b>'; if (f.i) h = '<i>' + h + '</i>'; if (f.s) h = '<s>' + h + '</s>'; if (f.u) h = '<u>' + h + '</u>'; return h; };
-  async function unzipEntry(buf, name) {
+  async function unzipEntry(buf, name, asBytes) {
     const u8 = new Uint8Array(buf), dv = new DataView(buf);
     let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
     if (e < 0) throw new Error('keine ZIP-Datei');
@@ -437,9 +437,9 @@
       if (fname === name) {
         const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
         const data = u8.subarray(start, start + csize);
-        if (method === 0) return new TextDecoder().decode(data);
+        if (method === 0) return asBytes ? data.slice() : new TextDecoder().decode(data);
         const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return await new Response(ds).text();
+        return asBytes ? new Uint8Array(await new Response(ds).arrayBuffer()) : await new Response(ds).text();
       }
       off += 46 + nl + xl + cl;
     }
@@ -466,6 +466,105 @@
       html += '<p>' + line + '</p>';
     }
     return html;
+  }
+  // Pages (.pages): ZIP mit Apples IWA-Format (Snappy-komprimiertes Protobuf)
+  function snappyDec(b) {
+    let i = 0, n = 0, sh = 0, c;
+    do { c = b[i++]; n += (c & 0x7f) * Math.pow(2, sh); sh += 7; } while (c & 0x80);
+    const out = new Uint8Array(n); let o = 0;
+    while (i < b.length) {
+      const t = b[i++], k = t & 3;
+      if (k === 0) {
+        let l = t >> 2;
+        if (l >= 60) { const nb = l - 59; l = 0; for (let j = 0; j < nb; j++) l += b[i + j] * Math.pow(256, j); i += nb; }
+        l += 1; out.set(b.subarray(i, i + l), o); o += l; i += l; continue;
+      }
+      let l, off;
+      if (k === 1) { l = ((t >> 2) & 7) + 4; off = ((t >> 5) << 8) | b[i++]; }
+      else if (k === 2) { l = (t >> 2) + 1; off = b[i] | (b[i + 1] << 8); i += 2; }
+      else { l = (t >> 2) + 1; off = (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0; i += 4; }
+      for (let j = 0; j < l; j++) { out[o] = out[o - off]; o++; }
+    }
+    return out.subarray(0, o);
+  }
+  function iwaUnframe(b) {
+    const parts = []; let i = 0, tot = 0;
+    while (i + 4 <= b.length) { const l = b[i + 1] | (b[i + 2] << 8) | (b[i + 3] << 16); const d = snappyDec(b.subarray(i + 4, i + 4 + l)); parts.push(d); tot += d.length; i += 4 + l; }
+    const out = new Uint8Array(tot); let o = 0; for (const d of parts) { out.set(d, o); o += d.length; } return out;
+  }
+  function pbVarint(b, p) { let n = 0, m = 1, c; do { c = b[p.i++]; n += (c & 0x7f) * m; m *= 128; } while (c & 0x80); return n; }
+  function pbFields(b) {   // → [[feld, typ, wert]]
+    const out = [], p = { i: 0 };
+    while (p.i < b.length) {
+      const k = pbVarint(b, p), f = Math.floor(k / 8), w = k & 7; let v;
+      if (w === 0) v = pbVarint(b, p);
+      else if (w === 1) { v = b.subarray(p.i, p.i + 8); p.i += 8; }
+      else if (w === 5) { v = b.subarray(p.i, p.i + 4); p.i += 4; }
+      else if (w === 2) { const l = pbVarint(b, p); v = b.subarray(p.i, p.i + l); p.i += l; }
+      else throw new Error('pb');
+      out.push([f, w, v]);
+    }
+    return out;
+  }
+  const pbGet = (b, f) => { const x = pbFields(b).find(e => e[0] === f); return x ? x[2] : undefined; };
+  function iwaObjects(data, into) {
+    const p = { i: 0 };
+    while (p.i < data.length) {
+      const l = pbVarint(data, p), info = pbFields(data.subarray(p.i, p.i + l)); p.i += l;
+      const id = (info.find(e => e[0] === 1) || [])[2];
+      for (const [f, , v] of info) if (f === 2) {
+        const typ = pbGet(v, 1), len = pbGet(v, 3) || 0;
+        into.set(id, { typ, b: data.subarray(p.i, p.i + len) }); p.i += len;
+      }
+    }
+  }
+  async function pagesToHtml(buf) {
+    const objs = new Map();
+    for (const n of ['Index/Document.iwa', 'Index/DocumentStylesheet.iwa']) {
+      try { iwaObjects(iwaUnframe(await unzipEntry(buf, n, true)), objs); } catch (e) { if (n === 'Index/Document.iwa') throw e; }
+    }
+    // Haupttext = längster Textspeicher (TSWP.StorageArchive, Typ 2001)
+    let best = null, bestText = '';
+    for (const o of objs.values()) if (o.typ === 2001) {
+      const t = pbFields(o.b).filter(e => e[0] === 3).map(e => new TextDecoder().decode(e[2])).join('');
+      if (t.length > bestText.length) { best = o; bestText = t; }
+    }
+    if (!best) throw new Error('kein Text gefunden');
+    const ref = (b) => b && pbGet(b, 1);
+    const cache = new Map();
+    function styleProps(id, depth) {      // fett/kursiv/unterstrichen/durchgestrichen, mit Elternstil
+      depth = depth || 0;
+      if (!id || depth > 8) return {};
+      if (cache.has(id)) return cache.get(id);
+      const o = objs.get(id); let res = {};
+      if (o && (o.typ === 2021 || o.typ === 2022)) {
+        const base = pbGet(o.b, 1), parent = base && ref(pbGet(base, 3));
+        res = Object.assign({}, parent && parent !== id ? styleProps(parent, depth + 1) : {});
+        const cp = pbGet(o.b, 11);
+        if (cp) for (const [f, w, v] of pbFields(cp)) {
+          if (w !== 0) continue;
+          if (f === 1) res.b = !!v; else if (f === 2) res.i = !!v; else if (f === 11) res.u = v > 0; else if (f === 12) res.s = v > 0;
+        }
+      }
+      cache.set(id, res); return res;
+    }
+    const table = (f) => { const t = pbGet(best.b, f); if (!t) return []; return pbFields(t).filter(e => e[0] === 1).map(e => ({ at: pbGet(e[2], 1) || 0, id: ref(pbGet(e[2], 2)) })).sort((a, b) => a.at - b.at); };
+    const paraT = table(7), charT = table(8);
+    const at = (tbl, i) => { let r = null; for (const e of tbl) { if (e.at <= i) r = e; else break; } return r && r.id; };
+    let html = '<p>', run = '', fmt = null;
+    const same = (a, b) => a && b && !!a.b === !!b.b && !!a.i === !!b.i && !!a.s === !!b.s && !!a.u === !!b.u;
+    const flush = () => { if (run) html += wrapH(run, fmt || {}); run = ''; };
+    for (let i = 0; i < bestText.length; i++) {
+      const ch = bestText[i];
+      if (ch === '\n' || ch === ' ' || ch === '\u000c' || ch === '\u0004') { flush(); html += '</p><p>'; continue; }
+      if (ch === ' ' || ch === '\u000b') { flush(); html += '<br>'; continue; }
+      if (ch === '￼' || (ch < ' ' && ch !== '\t')) continue;
+      const f = Object.assign({}, styleProps(at(paraT, i)), styleProps(at(charT, i)));   // Zeichenstil überschreibt Absatzstil
+      if (!same(f, fmt)) { flush(); fmt = f; }
+      run += ch === '\t' ? ' ' : ch;
+    }
+    flush();
+    return html + '</p>';
   }
   function rtfToHtml(rtf) {
     let i = 0, html = '<p>', text = '';
@@ -512,8 +611,13 @@
   }
   async function fileToText(f) {
     const name = (f.name || '').toLowerCase();
-    if (/\.(pages|key|numbers)$/.test(name) || f.type === 'application/vnd.apple.pages')
-      throw new Error('Pages-Dateien kann die App nicht direkt lesen. In Pages: Teilen → Exportieren → Word (oder RTF), dann diese Datei öffnen.');
+    if (/\.(key|numbers)$/.test(name)) throw new Error('Keynote- und Numbers-Dateien gehen nicht. Bitte Text aus Pages, Word oder RTF verwenden.');
+    if (/\.pages$/.test(name) || /apple\.pages|iwork/.test(f.type)) {
+      let h;
+      try { h = await pagesToHtml(await f.arrayBuffer()); }
+      catch (e) { throw new Error('Diese Pages-Datei konnte nicht gelesen werden. Alternative: In Pages Teilen → Exportieren → Word, dann diese Datei öffnen.'); }
+      return htmlToMarked(h) || new DOMParser().parseFromString(h.replace(/<\/p><p>/g, '\n\n'), 'text/html').body.textContent;
+    }
     if (/\.docx$/.test(name) || /wordprocessingml/.test(f.type)) return htmlToMarked(await docxToHtml(await f.arrayBuffer())) || (await docxToHtml(await f.arrayBuffer())).replace(/<[^>]+>/g, m => /^<\/?p>|<br>$/.test(m) ? '\n' : '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     if (/\.doc$/.test(name)) throw new Error('Alte .doc-Dateien gehen nicht. Bitte als .docx oder RTF speichern.');
     if (/\.pdf$/.test(name)) throw new Error('PDF geht leider nicht. Bitte als Word (.docx), RTF oder Text exportieren.');
