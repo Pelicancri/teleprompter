@@ -91,7 +91,7 @@
   #prompter { position: fixed; inset: 0; background: var(--bg); --ri: 0px; }
   #stage { position: absolute; inset: var(--ri); overflow-y: scroll; overflow-x: hidden; scrollbar-width: none; }
   #stage::-webkit-scrollbar { display: none; }
-  #text { width: var(--width); margin: 0 auto; padding: 55vh 0 75vh; font-size: var(--font); line-height: 1.35; font-weight: 600; transform-origin: center; }
+  #text { width: var(--width); margin: 0 auto; padding: 55vh 0 75vh; font-size: var(--font); line-height: 1.35; font-weight: 500; transform-origin: center; }
   #text.mirror { transform: scaleX(-1); }
   #text p { margin: 0 0 0.7em; }
   .w { transition: color .25s; border-radius: 6px; }
@@ -157,7 +157,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v52</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v53</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -474,6 +474,18 @@
   /* ---------- Dokumente importieren (.docx, .rtf, .txt, .md, .html) ---------- */
   const escH = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const wrapH = (t, f) => { let h = escH(t); if (f.b) h = '<b>' + h + '</b>'; if (f.i) h = '<i>' + h + '</i>'; if (f.s) h = '<s>' + h + '</s>'; if (f.u) h = '<u>' + h + '</u>'; return h; };
+  function zipNames(buf) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf), out = [];
+    let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) return out;
+    let off = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+    for (let k = 0; k < n; k++) {
+      const nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true);
+      out.push(new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nl)));
+      off += 46 + nl + xl + cl;
+    }
+    return out;
+  }
   async function unzipEntry(buf, name, asBytes) {
     const u8 = new Uint8Array(buf), dv = new DataView(buf);
     let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
@@ -570,9 +582,9 @@
   }
   async function pagesToHtml(buf) {
     const objs = new Map();
-    for (const n of ['Index/Document.iwa', 'Index/DocumentStylesheet.iwa']) {
-      try { iwaObjects(iwaUnframe(await unzipEntry(buf, n, true)), objs); } catch (e) { if (n === 'Index/Document.iwa') throw e; }
-    }
+    const names = zipNames(buf).filter(n => /^Index\/.*\.iwa$/.test(n) && !/ViewState|CalculationEngine|Metadata|AnnotationAuthor/.test(n));
+    if (!names.length) throw new Error('keine Pages-Daten');
+    for (const n of names) { try { iwaObjects(iwaUnframe(await unzipEntry(buf, n, true)), objs); } catch (e) {} }
     // Haupttext = längster Textspeicher (TSWP.StorageArchive, Typ 2001)
     let best = null, bestText = '';
     for (const o of objs.values()) if (o.typ === 2001) {
@@ -591,9 +603,18 @@
         const base = pbGet(o.b, 1), parent = base && ref(pbGet(base, 3));
         res = Object.assign({}, parent && parent !== id ? styleProps(parent, depth + 1) : {});
         const cp = pbGet(o.b, 11);
-        if (cp) for (const [f, w, v] of pbFields(cp)) {
-          if (w !== 0) continue;
-          if (f === 1) res.b = !!v; else if (f === 2) res.i = !!v; else if (f === 11) res.u = v > 0; else if (f === 12) res.s = v > 0;
+        if (cp) {
+          let font = null; const seen = {};
+          for (const [f, w, v] of pbFields(cp)) {
+            if (f === 5 && w === 2) { font = new TextDecoder().decode(v); continue; }
+            if (w !== 0) continue;
+            seen[f] = true;
+            if (f === 1) res.b = !!v; else if (f === 2) res.i = !!v; else if (f === 11) res.u = v > 0; else if (f === 12) res.s = v > 0;
+          }
+          if (font) {
+            if (!seen[1]) res.b = /bold|black|heavy|semibold|demi/i.test(font) || (res.b && !/regular|roman|light|book|medium/i.test(font));
+            if (!seen[2]) res.i = /italic|oblique/i.test(font) || (res.i && !/regular|roman/i.test(font));
+          }
         }
       }
       cache.set(id, res); return res;
@@ -659,6 +680,21 @@
     flush();
     return html + '</p>';
   }
+  // '<p>…</p><p>…</p>' → je Absatz eine Zeile; leere Absätze bleiben Leerzeilen
+  function parasToText(html) {
+    const paras = [];
+    html.replace(/<p>([\s\S]*?)<\/p>/g, (m, inner) => { paras.push(inner); return ''; });
+    if (!paras.length) paras.push(html);
+    return paras.map(h => {
+      if (!h.replace(/<br>/g, '').trim()) return '';
+      const parts = h.split('<br>').map(x => {
+        const plain = new DOMParser().parseFromString(x, 'text/html').body.textContent;
+        if (!plain.trim()) return '';
+        return htmlToMarked('<span>' + x + '</span>') || plain.trim();
+      });
+      return parts.join('\n');
+    }).join('\n');
+  }
   async function fileToText(f) {
     const name = (f.name || '').toLowerCase();
     if (/\.(key|numbers)$/.test(name)) throw userErr(T('Keynote- und Numbers-Dateien gehen nicht. Bitte Text aus Pages, Word oder RTF verwenden.'));
@@ -666,13 +702,13 @@
       let h;
       try { h = await pagesToHtml(await f.arrayBuffer()); }
       catch (e) { throw userErr(T('Diese Pages-Datei konnte nicht gelesen werden. Alternative: In Pages Teilen → Exportieren → Word, dann diese Datei öffnen.')); }
-      return htmlToMarked(h) || new DOMParser().parseFromString(h.replace(/<\/p><p>/g, '\n\n'), 'text/html').body.textContent;
+      return parasToText(h);
     }
-    if (/\.docx$/.test(name) || /wordprocessingml/.test(f.type)) return htmlToMarked(await docxToHtml(await f.arrayBuffer())) || (await docxToHtml(await f.arrayBuffer())).replace(/<[^>]+>/g, m => /^<\/?p>|<br>$/.test(m) ? '\n' : '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    if (/\.docx$/.test(name) || /wordprocessingml/.test(f.type)) return parasToText(await docxToHtml(await f.arrayBuffer()));
     if (/\.doc$/.test(name)) throw userErr(T('Alte .doc-Dateien gehen nicht. Bitte als .docx oder RTF speichern.'));
     if (/\.pdf$/.test(name)) throw userErr(T('PDF geht leider nicht. Bitte als Word (.docx), RTF oder Text exportieren.'));
     const raw = await f.text();
-    if (/\.rtf$/.test(name) || /rtf/.test(f.type) || raw.startsWith('{\\rtf')) { const h = rtfToHtml(raw); return htmlToMarked(h) || new DOMParser().parseFromString(h.replace(/<\/p><p>/g, '\n'), 'text/html').body.textContent; }
+    if (/\.rtf$/.test(name) || /rtf/.test(f.type) || raw.startsWith('{\\rtf')) return parasToText(rtfToHtml(raw));
     if (/\.html?$/.test(name) || /html/.test(f.type)) return htmlToMarked(raw) || new DOMParser().parseFromString(raw, 'text/html').body.innerText;
     return raw.replace(/\r\n?/g, '\n');
   }
