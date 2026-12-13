@@ -164,7 +164,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v56</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v57</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -946,15 +946,23 @@
 
   document.querySelectorAll('#fmtbar button[data-m]').forEach(btn => {
     // im pointerdown auslösen + preventDefault: Textfeld behält Fokus und Markierung (wichtig am iPhone)
-    btn.addEventListener('pointerdown', e => { e.preventDefault(); toggleFmt(btn.dataset.m); });
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); selAllGen++; toggleFmt(btn.dataset.m); });
     btn.addEventListener('mousedown', e => e.preventDefault());
   });
   // ganzen Text markieren (Textfeld behält bzw. bekommt den Fokus)
-  $('selAll').addEventListener('pointerdown', e => {
-    e.preventDefault();
-    const ta = $('script');
-    ta.focus(); ta.setSelectionRange(0, ta.value.length);
-  });
+  // Das iPhone setzt die Markierung kurz nach dem Tippen teils auf den sichtbaren Bereich zurück
+  // (Tastatur erscheint, Feld scrollt) – darum mehrfach kurz hintereinander den ganzen Text markieren.
+  let selAllGen = 0;
+  function selectAllText() {
+    const ta = $('script'), gen = ++selAllGen;
+    const all = () => { if (document.activeElement !== ta) ta.focus(); try { ta.select(); } catch {} ta.setSelectionRange(0, ta.value.length, 'forward'); };
+    all();
+    [60, 200, 450, 800].forEach(ms => setTimeout(() => {
+      if (gen === selAllGen && document.activeElement === ta && (ta.selectionStart !== 0 || ta.selectionEnd !== ta.value.length)) all();
+    }, ms));
+  }
+  $('selAll').addEventListener('pointerdown', e => { e.preventDefault(); selectAllText(); });
+  $('selAll').addEventListener('touchend', e => e.preventDefault(), { passive: false });   // kein nachgelagerter Klick, der die Markierung verschiebt
   $('selAll').addEventListener('mousedown', e => e.preventDefault());
   // iPhone/iPad: beim Bearbeiten bleibt die Leiste oben am sichtbaren Bereich, auch wenn die Tastatur die Seite verschiebt
   if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
