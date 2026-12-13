@@ -26,6 +26,11 @@
   /* ---------- Editor ---------- */
   #editor { max-width: 900px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; min-height: 100%; }
   #editor h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  #topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  #flags { display: flex; gap: 8px; flex: none; padding-top: 3px; }
+  #flags button { width: 38px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; opacity: .4; cursor: pointer; }
+  #flags button.on { opacity: 1; border-color: var(--accent); }
+  #flags svg { display: block; width: 100%; height: 100%; }
   #editor h1 small { font-weight: 400; color: #888; font-size: 14px; margin-left: 6px; }
   #script { width: 100%; min-height: 42vh; flex: 1; resize: vertical; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 17px; line-height: 1.5; }
   .hint { color: #888; font-size: 13px; margin: -6px 2px 0; }
@@ -151,7 +156,13 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v51</small></h1>
+  <div id="topbar">
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v52</small></h1>
+    <div id="flags">
+      <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
+      <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
+    </div>
+  </div>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -295,6 +306,43 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  /* ---------- Oberflächensprache (Flaggen oben) ---------- */
+  const UI = { lang: (() => { try { const v = localStorage.getItem('sprechprompter.v1.ui'); if (v === 'de' || v === 'en') return v; } catch {} return /^de/i.test(navigator.language || '') ? 'de' : 'en'; })() };
+  const EN = {"Projekt wählen": "Choose project", "Neues Projekt": "New project", "Projekt duplizieren": "Duplicate project", "Umbenennen": "Rename", "Projekt löschen": "Delete project", "Fett (⌘B)": "Bold (⌘B)", "Kursiv (⌘I)": "Italic (⌘I)", "Durchgestrichen (⌘⇧X)": "Strikethrough (⌘⇧X)", "Schlüsselwort (⌘K): sagst du es, springt der Text dorthin": "Keyword (⌘K): say it and the text jumps there", "Schlüsselwort": "Keyword", "Text markieren, dann tippen": "Select text, then tap", "Fertig": "Done", "✓ Fertig": "✓ Done", "Hier deinen Text einfügen …": "Paste or type your text here …", "📋 Formatiert einfügen": "📋 Paste formatted", "📄 Datei öffnen": "📄 Open file", "Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin. Mit „Formatiert einfügen“ oder „Datei öffnen“ (Pages, Word, RTF, Text; am Laptop auch per Ziehen ins Textfeld) bleibt die Formatierung erhalten –": "Tip: text in [square brackets] is shown as a stage direction and skipped while reading along. Formatting: **bold**, *italic*, ~~strikethrough~~, ==keyword== – the prompter shows it without the marks. Struck-through text is skipped; say a keyword and the text jumps straight there. With “Paste formatted” or “Open file” (Pages, Word, RTF, text; on a laptop also by dragging onto the text field) the formatting is kept –", "Unterstrichenes": "underlined text", "wird zum Schlüsselwort.": "becomes a keyword.", "Modus": "Mode", "Stimme folgen (Spracherkennung)": "Follow my voice (speech recognition)", "Auto-Scroll (feste Geschwindigkeit)": "Auto-scroll (fixed speed)", "Sprache": "Language", "Deutsch": "German", "Deutsch + English (gemischt)": "German + English (mixed)", "Spracherkennung": "Speech recognition", "Eigene, offline (empfohlen)": "Built-in, offline (recommended)", "System / Siri (nur Desktop & manche iPhones)": "System / Siri (desktop & some iPhones only)", "Schriftgröße": "Font size", "Textbreite": "Text width", "Lesezeile (von oben)": "Reading line (from top)", "Auto-Scroll-Tempo": "Auto-scroll speed", "Kamera für Video": "Camera for video", "Vorne (Selfie)": "Front (selfie)", "Hinten": "Back", "Ringlicht-Breite": "Ring light width", "Ringlicht-Farbe": "Ring light colour", "Warmweiß": "Warm white", "Kaltweiß": "Cool white", "Kamera-Vorschau beim Filmen": "Camera preview while filming", "Spiegeln (für Glas-Prompter)": "Mirror (for glass prompters)", "▶ Prompter starten": "▶ Start prompter", "Projekte sichern": "Back up projects", "⤓ Alle sichern": "⤓ Back up all", "⤒ Wiederherstellen": "⤒ Restore", "Speichert alle Projekte (Texte, Markierungen, Einstellungen) als Datei, z. B. in iCloud Drive. Mit „Wiederherstellen“ holst du sie zurück, auch auf ein anderes Gerät. Vorhandene Projekte bleiben erhalten.": "Saves all projects (texts, markings, settings) as a file, e.g. in iCloud Drive. Use “Restore” to bring them back, also on another device. Existing projects are kept.", "Halte in das Feld gedrückt und tippe auf": "Press and hold in the field and tap", "„Einfügen“": "“Paste”", ". Fett, kursiv, durchgestrichen und unterstrichen (→ Schlüsselwort) werden übernommen.": ". Bold, italic, strikethrough and underline (→ keyword) are kept.", "Abbrechen": "Cancel", "Zurück zum Editor": "Back to editor", "Start / Stopp": "Start / Stop", "Video aufnehmen": "Record video", "Zum Anfang": "To the beginning", "Einen Satz zurück": "One sentence back", "Kleiner": "Smaller", "Größer": "Larger", "Text schmaler (mehr Rand)": "Narrower text (more margin)", "Text breiter (weniger Rand)": "Wider text (less margin)", "Licht: aus / Stufe 1 / 2 / 3": "Light: off / level 1 / 2 / 3", "◯ Licht": "◯ Light", "Spiegeln": "Mirror", "Bereit – tippe auf „Start“.": "Ready – tap “Start”.", "ziehen · tippen = klein": "drag · tap = small", "Video fertig": "Video ready", "In Fotos sichern / Teilen": "Save to Photos / Share", "Herunterladen (Dateien)": "Download (Files)", "Verwerfen": "Discard", "Schließen (Video behalten)": "Close (keep video)", "Stopp": "Stop", "„{0}“ übernommen.": "“{0}” imported.", "Diese Datei konnte nicht gelesen werden ({0}).": "This file could not be read ({0}).", "Keynote- und Numbers-Dateien gehen nicht. Bitte Text aus Pages, Word oder RTF verwenden.": "Keynote and Numbers files are not supported. Please use text from Pages, Word or RTF.", "Diese Pages-Datei konnte nicht gelesen werden. Alternative: In Pages Teilen → Exportieren → Word, dann diese Datei öffnen.": "This Pages file could not be read. Alternative: in Pages choose Share → Export → Word, then open that file.", "Alte .doc-Dateien gehen nicht. Bitte als .docx oder RTF speichern.": "Old .doc files are not supported. Please save as .docx or RTF.", "PDF geht leider nicht. Bitte als Word (.docx), RTF oder Text exportieren.": "PDF is not supported. Please export as Word (.docx), RTF or text.", "Name für das neue Projekt:": "Name for the new project:", "Text {0}": "Text {0}", "Neuer Name:": "New name:", " (Kopie)": " (copy)", "Projekt „{0}“ wirklich löschen? Das lässt sich nicht rückgängig machen.": "Really delete project “{0}”? This cannot be undone.", "Löschen": "Delete", "Mein Text": "My text", "Projekt": "Project", " (wiederhergestellt)": " (restored)", "Projekte": "Projects", "{0} Projekt(e) gesichert.": "{0} project(s) backed up.", "{0} Projekt(e) als „{1}“ gesichert.": "{0} project(s) backed up as “{1}”.", "Diese Datei ist keine Sicherung vom PelicanPrompter.": "This file is not a PelicanPrompter backup.", "Alle {0} Projekt(e) aus der Datei sind schon vorhanden.": "All {0} project(s) in this file already exist.", "{0} Projekt(e) aus der Sicherung hinzufügen? Deine vorhandenen Projekte bleiben erhalten.": "Add {0} project(s) from the backup? Your existing projects are kept.", "Hinzufügen": "Add", "{0} Projekt(e) wiederhergestellt.": "{0} project(s) restored.", "{0} Projekt(e) wiederhergestellt ({1} waren schon vorhanden).": "{0} project(s) restored ({1} already existed).", "aus": "off", "Stufe 1 (hell)": "level 1 (bright)", "Stufe 2 (heller)": "level 2 (brighter)", "Stufe 3 (maximal)": "level 3 (maximum)", "◉ Licht {0}": "◉ Light {0}", "Modell-Download fehlgeschlagen ({0})": "Model download failed ({0})", "Lade Sprachmodell ({0}, einmalig) … {1}": "Loading speech model ({0}, one-time) … {1}", "Bereite Spracherkennung vor ({0}) …": "Preparing speech recognition ({0}) …", "Kein Zugriff aufs Mikrofon ({0}). ": "No access to the microphone ({0}). ", "In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.": "In Safari: “aA” → Website Settings → Microphone → Allow.", "Im Browser links in der Adresszeile aufs Mikrofon-/Schloss-Symbol klicken und erlauben. Am Mac außerdem: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon → Browser einschalten, dann Browser neu starten.": "Click the microphone/lock icon on the left of the address bar and allow it. On a Mac also: System Settings → Privacy & Security → Microphone → turn on your browser, then restart the browser.", "Fehler: {0}": "Error: {0}", "Hört zu … ({0})": "Listening … ({0})", "Hört zu … (Ersatzmodus)": "Listening … (fallback mode)", "Hört zu …": "Listening …", "Der Browser liefert kein Audio. Klicke auf „OK“, um es noch einmal zu versuchen.": "The browser delivers no audio. Click “OK” to try again.", "Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.": "No sound from the microphone. On a Mac: System Settings → Sound → Input → choose the right microphone and raise the input volume.", "Firefox blockiert das Audio. Links in der Adresszeile aufs Symbol (Schloss/Zahnrad) klicken → „Automatische Wiedergabe“ → „Audio und Video erlauben“, dann die Seite neu laden. Alternativ Safari oder Chrome nutzen.": "Firefox is blocking audio. Click the icon (lock/gear) on the left of the address bar → “Autoplay” → “Allow Audio and Video”, then reload the page. Alternatively use Safari or Chrome.", "Der Browser blockiert das Audio. In den Website-Einstellungen „Ton/Autoplay erlauben“, dann die Seite neu laden.": "The browser is blocking audio. Allow sound/autoplay in the website settings, then reload the page.", "Dieser Browser hat keine System-Spracherkennung – bitte „Eigene, offline“ wählen.": "This browser has no system speech recognition – please choose “Built-in, offline”.", "[{0}] System-Spracherkennung blockiert – bitte in den Einstellungen „Eigene, offline“ wählen.": "[{0}] System speech recognition blocked – please choose “Built-in, offline” in the settings.", "Start fehlgeschlagen: {0}": "Start failed: {0}", "Pausiert.": "Paused.", "Videoaufnahme wird von diesem Browser nicht unterstützt.": "This browser does not support video recording.", "Kein Zugriff auf die Kamera ({0}). In Safari: „aA“ → Website-Einstellungen → Kamera und Mikrofon → Erlauben.": "No access to the camera ({0}). In Safari: “aA” → Website Settings → Camera and Microphone → Allow.", "Teilen fehlgeschlagen: {0}": "Sharing failed: {0}", "Video wirklich verwerfen?": "Really discard the video?", "Auto-Scroll läuft": "Auto-scroll running", "Textbreite {0} %": "Text width {0} %", "Ringlicht: {0}": "Ring light: {0}", " – Tipp: Bildschirmhelligkeit auf Maximum": " – tip: set screen brightness to maximum", "Das letzte Video ist noch nicht gesichert und geht verloren. Trotzdem zurück?": "The last video has not been saved and will be lost. Go back anyway?", "Zurück": "Back", "Auto-Scroll – tippe auf „Start“.": "Auto-scroll – tap “Start”.", "Bereit – tippe auf „Start“ und fang an zu sprechen.": "Ready – tap “Start” and begin speaking.", "Bereit ({0}) – tippe auf „Start“ und fang an zu sprechen.": "Ready ({0}) – tap “Start” and begin speaking.", "Fehler beim Laden: {0}": "Error while loading: {0}"};
+  const T = (de, ...a) => ((UI.lang === 'en' && EN[de]) || de).replace(/\{(\d)\}/g, (m, k) => a[k]);
+  const userErr = (m) => Object.assign(new Error(m), { user: true });
+  const I18N_SKIP = '#script,#text,#projSel,#pdlgArea,#dlgText,#dlgYes,#heard,#alertText,#bkMsg,#importMsg,#saveinfo,#fontVal,#widthVal,#lineVal,#speedVal,#ringWVal,#mic,#rec,#ringBtn,h1 small,style,script';
+  const I18N_ORIG = new Map();
+  function trText(orig) {
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(orig);
+    let core = m[2];
+    if (UI.lang === 'en') {
+      if (EN[core]) core = EN[core];
+      else { const v = /^folgt deiner Stimme · (v\d+)$/.exec(core); if (v) core = 'follows your voice · ' + v[1]; }
+    }
+    return m[1] + core + m[3];
+  }
+  function translateDom() {
+    document.documentElement.lang = UI.lang;
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      if (!n.nodeValue.trim() || (n.parentElement && n.parentElement.closest(I18N_SKIP))) continue;
+      if (!I18N_ORIG.has(n)) I18N_ORIG.set(n, n.nodeValue);
+      n.nodeValue = trText(I18N_ORIG.get(n));
+    }
+    document.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el => {
+      for (const at of ['title', 'placeholder', 'aria-label']) {
+        if (!el.hasAttribute(at)) continue;
+        const key = at + '|';
+        let o = I18N_ORIG.get(el); if (!o) { o = {}; I18N_ORIG.set(el, o); }
+        if (!(key in o)) o[key] = el.getAttribute(at);
+        el.setAttribute(at, trText(o[key]));
+      }
+    });
+    const sm = document.querySelector('#editor h1 small');
+    if (sm) { if (!sm.dataset.de) sm.dataset.de = sm.textContent; sm.textContent = trText(sm.dataset.de); }
+    document.querySelectorAll('#flags button').forEach(b => b.classList.toggle('on', b.dataset.ui === UI.lang));
+  }
   // Test-Schalter: ?t1 = ohne Ringlicht-Elemente, ?t2 = ohne Fehlerfenster
   { const q = new URLSearchParams(location.search);
     if (q.has('t1')) ['hdrring', 'ringlight'].forEach(id => { const e = $(id); if (e) e.remove(); });
@@ -317,9 +365,11 @@
   }
   const askText = (text, value) => dialog(text, value, 'OK');
   const askYes = (text, yes) => dialog(text, null, yes || 'Ja');
+  const SAMPLE_DE = 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!';
+  const SAMPLE_EN = "Welcome to my teleprompter. [smile]\n\nThis text moves on automatically while I speak. When I pause, it simply stays where it is.\n\nSo I can talk quite naturally without worrying about the speed. If I misspeak or skip a word, the prompter still finds the right place.\n\nThanks for watching!";
   const DEFAULTS = {
-    text: 'Willkommen zu meinem Teleprompter. [lächeln]\n\nDieser Text läuft automatisch weiter, während ich spreche. Wenn ich eine Pause mache, bleibt er einfach stehen.\n\nSo kann ich ganz natürlich reden, ohne mich um die Geschwindigkeit zu kümmern. Wenn ich mich verspreche oder ein Wort auslasse, findet der Prompter trotzdem die richtige Stelle wieder.\n\nVielen Dank fürs Zuschauen!',
-    mode: 'voice', lang: 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 2.4, ringV: 5, font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    text: UI.lang === 'en' ? SAMPLE_EN : SAMPLE_DE,
+    mode: 'voice', lang: UI.lang === 'en' ? 'en' : 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 2.4, ringV: 5, font: 44, width: 92, readline: 30, speed: 50, mirror: false
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
@@ -332,7 +382,7 @@
   let P = null;
   try { P = JSON.parse(localStorage.getItem(PSTORE) || 'null'); } catch {}
   if (!P || !Array.isArray(P.list) || !P.list.length) {
-    P = { cur: 'p1', list: [{ id: 'p1', name: 'Mein Text', data: Object.assign({}, S) }] };
+    P = { cur: 'p1', list: [{ id: 'p1', name: T('Mein Text'), data: Object.assign({}, S) }] };
   }
   if (!P.list.some(x => x.id === P.cur)) P.cur = P.list[0].id;
   const curProj = () => P.list.find(x => x.id === P.cur);
@@ -611,16 +661,16 @@
   }
   async function fileToText(f) {
     const name = (f.name || '').toLowerCase();
-    if (/\.(key|numbers)$/.test(name)) throw new Error('Keynote- und Numbers-Dateien gehen nicht. Bitte Text aus Pages, Word oder RTF verwenden.');
+    if (/\.(key|numbers)$/.test(name)) throw userErr(T('Keynote- und Numbers-Dateien gehen nicht. Bitte Text aus Pages, Word oder RTF verwenden.'));
     if (/\.pages$/.test(name) || /apple\.pages|iwork/.test(f.type)) {
       let h;
       try { h = await pagesToHtml(await f.arrayBuffer()); }
-      catch (e) { throw new Error('Diese Pages-Datei konnte nicht gelesen werden. Alternative: In Pages Teilen → Exportieren → Word, dann diese Datei öffnen.'); }
+      catch (e) { throw userErr(T('Diese Pages-Datei konnte nicht gelesen werden. Alternative: In Pages Teilen → Exportieren → Word, dann diese Datei öffnen.')); }
       return htmlToMarked(h) || new DOMParser().parseFromString(h.replace(/<\/p><p>/g, '\n\n'), 'text/html').body.textContent;
     }
     if (/\.docx$/.test(name) || /wordprocessingml/.test(f.type)) return htmlToMarked(await docxToHtml(await f.arrayBuffer())) || (await docxToHtml(await f.arrayBuffer())).replace(/<[^>]+>/g, m => /^<\/?p>|<br>$/.test(m) ? '\n' : '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-    if (/\.doc$/.test(name)) throw new Error('Alte .doc-Dateien gehen nicht. Bitte als .docx oder RTF speichern.');
-    if (/\.pdf$/.test(name)) throw new Error('PDF geht leider nicht. Bitte als Word (.docx), RTF oder Text exportieren.');
+    if (/\.doc$/.test(name)) throw userErr(T('Alte .doc-Dateien gehen nicht. Bitte als .docx oder RTF speichern.'));
+    if (/\.pdf$/.test(name)) throw userErr(T('PDF geht leider nicht. Bitte als Word (.docx), RTF oder Text exportieren.'));
     const raw = await f.text();
     if (/\.rtf$/.test(name) || /rtf/.test(f.type) || raw.startsWith('{\\rtf')) { const h = rtfToHtml(raw); return htmlToMarked(h) || new DOMParser().parseFromString(h.replace(/<\/p><p>/g, '\n'), 'text/html').body.textContent; }
     if (/\.html?$/.test(name) || /html/.test(f.type)) return htmlToMarked(raw) || new DOMParser().parseFromString(raw, 'text/html').body.innerText;
@@ -630,7 +680,7 @@
     const ta = $('script');
     txt = txt.replace(/\n{3,}/g, '\n\n').trim();
     if (!txt) return;
-    if (ta.value.trim() === '' || ta.value === DEFAULTS.text) ta.value = txt;           // leer oder Beispieltext → ersetzen
+    if (ta.value.trim() === '' || ta.value === SAMPLE_DE || ta.value === SAMPLE_EN) ta.value = txt;           // leer oder Beispieltext → ersetzen
     else {
       const [a, b] = at || [ta.value.length, ta.value.length];
       const pre = ta.value.slice(0, a), post = ta.value.slice(b);
@@ -640,8 +690,8 @@
   }
   async function importFile(f, at) {
     const msg = $('importMsg');
-    try { insertImported(await fileToText(f), at); msg.textContent = '„' + f.name + '“ übernommen.'; }
-    catch (err) { msg.textContent = err.message && /Pages|doc|PDF/.test(err.message) ? err.message : 'Diese Datei konnte nicht gelesen werden (' + (err.message || err) + ').'; }
+    try { insertImported(await fileToText(f), at); msg.textContent = T('„{0}“ übernommen.', f.name); }
+    catch (err) { msg.textContent = err.user ? err.message : T('Diese Datei konnte nicht gelesen werden ({0}).', err.message || err); }
     msg.hidden = false; clearTimeout(importFile.t); importFile.t = setTimeout(() => { msg.hidden = true; }, 8000);
   }
   let fileAt = null;
@@ -719,50 +769,68 @@
   const newId = () => 'p' + Date.now().toString(36);
   $('projSel').addEventListener('change', e => loadProject(e.target.value));
   $('projNew').addEventListener('click', async () => {
-    const name = await askText('Name für das neue Projekt:', 'Text ' + (P.list.length + 1));
+    const name = await askText(T('Name für das neue Projekt:'), T('Text {0}', P.list.length + 1));
     if (name === null) return;
     save();
     const id = newId();
-    P.list.push({ id, name: name.trim() || 'Text ' + (P.list.length + 1), data: Object.assign({}, S, { text: '' }) });   // Einstellungen übernehmen, Text leer
+    P.list.push({ id, name: name.trim() || T('Text {0}', P.list.length + 1), data: Object.assign({}, S, { text: '' }) });   // Einstellungen übernehmen, Text leer
     loadProject(id); $('script').focus();
   });
   $('projDup').addEventListener('click', () => {
     save();
     const id = newId();
-    P.list.push({ id, name: curProj().name + ' (Kopie)', data: Object.assign({}, S) });
+    P.list.push({ id, name: curProj().name + T(' (Kopie)'), data: Object.assign({}, S) });
     loadProject(id);
   });
   $('projRen').addEventListener('click', async () => {
-    const name = await askText('Neuer Name:', curProj().name);
+    const name = await askText(T('Neuer Name:'), curProj().name);
     if (name === null || !name.trim()) return;
     curProj().name = name.trim(); save(); fillProjSel();
   });
   $('projDel').addEventListener('click', async () => {
-    if (!await askYes('Projekt „' + curProj().name + '“ wirklich löschen? Das lässt sich nicht rückgängig machen.', 'Löschen')) return;
+    if (!await askYes(T('Projekt „{0}“ wirklich löschen? Das lässt sich nicht rückgängig machen.', curProj().name), T('Löschen'))) return;
     P.list = P.list.filter(x => x.id !== P.cur);
-    if (!P.list.length) P.list.push({ id: newId(), name: 'Mein Text', data: Object.assign({}, DEFAULTS) });
+    if (!P.list.length) P.list.push({ id: newId(), name: T('Mein Text'), data: Object.assign({}, DEFAULTS) });
     P.cur = P.list[0].id;
     S = Object.assign({}, DEFAULTS, curProj().data);
     loadProject(P.cur);
   });
   fillProjSel();
 
+  /* ---------- Flaggen: Oberfläche Deutsch / Englisch ---------- */
+  function setUiLang(l) {
+    if (l === UI.lang) return;
+    UI.lang = l;
+    try { localStorage.setItem('sprechprompter.v1.ui', l); } catch {}
+    // unveränderter Beispieltext wechselt mit (samt Erkennungssprache)
+    const ta = $('script');
+    if (ta.value === SAMPLE_DE || ta.value === SAMPLE_EN) {
+      ta.value = l === 'en' ? SAMPLE_EN : SAMPLE_DE; S.text = ta.value;
+      S.lang = l; $('lang').value = l;
+    }
+    if (curProj().name === 'Mein Text' || curProj().name === 'My text') curProj().name = T('Mein Text');
+    DEFAULTS.text = l === 'en' ? SAMPLE_EN : SAMPLE_DE;
+    save(); fillProjSel(); translateDom();
+  }
+  document.querySelectorAll('#flags button').forEach(b => b.addEventListener('click', () => setUiLang(b.dataset.ui)));
+  translateDom();
+
   /* ---------- Sichern / Wiederherstellen ---------- */
   $('bkSave').addEventListener('click', async () => {
     save();
     const d = new Date(), pad = n => String(n).padStart(2, '0');
-    const fname = 'PelicanPrompter-Projekte-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+    const fname = 'PelicanPrompter-' + T('Projekte') + '-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
     const json = JSON.stringify({ app: 'sprech-prompter', version: 1, saved: d.toISOString(), projects: P.list.map(x => ({ name: x.name, data: x.data })) }, null, 1);
     const file = new File([json], fname, { type: 'application/json' });
     const msg = t => { $('bkMsg').textContent = t; };
     // iPhone: Teilen-Menü → „In Dateien sichern“ (iCloud Drive); sonst normaler Download
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-      try { await navigator.share({ files: [file], title: fname }); msg(P.list.length + ' Projekt(e) gesichert.'); return; }
+      try { await navigator.share({ files: [file], title: fname }); msg(T('{0} Projekt(e) gesichert.', P.list.length)); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    msg(P.list.length + ' Projekt(e) als „' + fname + '“ gesichert.');
+    msg(T('{0} Projekt(e) als „{1}“ gesichert.', P.list.length, fname));
   });
   $('bkLoad').addEventListener('click', () => { $('bkFile').value = ''; $('bkFile').click(); });
   $('bkFile').addEventListener('change', async e => {
@@ -773,24 +841,24 @@
       const j = JSON.parse(await f.text());
       list = (j && Array.isArray(j.projects)) ? j.projects : null;
       if (!list || !list.length || !list.every(x => x && typeof x.name === 'string' && x.data && typeof x.data.text === 'string')) throw new Error('kein gültiges Backup');
-    } catch (err) { msg('Diese Datei ist keine Sicherung vom PelicanPrompter.'); return; }
+    } catch (err) { msg(T('Diese Datei ist keine Sicherung vom PelicanPrompter.')); return; }
     save();
     const same = (a, b) => a.data.text === b.data.text;
     const fresh = list.filter(x => !P.list.some(y => same(x, y)));
-    if (!fresh.length) { msg('Alle ' + list.length + ' Projekt(e) aus der Datei sind schon vorhanden.'); return; }
-    if (!await askYes(fresh.length + ' Projekt(e) aus der Sicherung hinzufügen? Deine vorhandenen Projekte bleiben erhalten.', 'Hinzufügen')) return;
+    if (!fresh.length) { msg(T('Alle {0} Projekt(e) aus der Datei sind schon vorhanden.', list.length)); return; }
+    if (!await askYes(T('{0} Projekt(e) aus der Sicherung hinzufügen? Deine vorhandenen Projekte bleiben erhalten.', fresh.length), T('Hinzufügen'))) return;
     let firstId = null;
     // unbenutztes Beispielprojekt (frisches Gerät) durch die Sicherung ersetzen
-    if (P.list.length === 1 && P.list[0].data.text === DEFAULTS.text) P.list = [];
+    if (P.list.length === 1 && (P.list[0].data.text === SAMPLE_DE || P.list[0].data.text === SAMPLE_EN)) P.list = [];
     fresh.forEach((x, i) => {
-      let name = x.name.slice(0, 80) || 'Projekt';
-      if (P.list.some(y => y.name === name)) name += ' (wiederhergestellt)';
+      let name = x.name.slice(0, 80) || T('Projekt');
+      if (P.list.some(y => y.name === name)) name += T(' (wiederhergestellt)');
       const id = 'p' + Date.now().toString(36) + i;
       if (!firstId) firstId = id;
       P.list.push({ id, name, data: Object.assign({}, DEFAULTS, x.data) });
     });
     loadProject(firstId);
-    msg(fresh.length + ' Projekt(e) wiederhergestellt' + (fresh.length < list.length ? ' (' + (list.length - fresh.length) + ' waren schon vorhanden).' : '.'));
+    msg(fresh.length < list.length ? T('{0} Projekt(e) wiederhergestellt ({1} waren schon vorhanden).', fresh.length, list.length - fresh.length) : T('{0} Projekt(e) wiederhergestellt.', fresh.length));
   });
   // Formatierung: Markierung mit **, *, ~~ umschließen (oder wieder entfernen)
   function toggleFmt(mk) {
@@ -872,7 +940,7 @@
     $('text').classList.toggle('mirror', !!S.mirror);
     applyRing();
   }
-  const RING_NAMES = ['aus', 'Stufe 1 (hell)', 'Stufe 2 (heller)', 'Stufe 3 (maximal)'];
+  const RING_NAMES_DE = ['aus', 'Stufe 1 (hell)', 'Stufe 2 (heller)', 'Stufe 3 (maximal)'];
   const RING_STEPS = 3;
   const RING_WHITE = { warm: '#fff6e6', cool: '#ffffff' };
   // Maske für den HDR-Ring: Rahmen mit runder, weicher Innenkante (in echten Pixeln, wird bei Größenänderung neu gebaut)
@@ -902,7 +970,7 @@
       const p = v.play(); if (p && p.catch) p.catch(() => {});
     } else { v.pause(); v.hidden = true; if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }
     const b = $('ringBtn');
-    if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? '◉ Licht ' + lvl : '◯ Licht'; }
+    if (b) { b.classList.toggle('on', lvl > 0); b.textContent = lvl ? T('◉ Licht {0}', lvl) : T('◯ Licht'); }
   }
   window.addEventListener('resize', () => { if ((S.ring || 0) >= 1) applyRing(); });
   applyStyle();
@@ -1101,7 +1169,7 @@
   // Sprache pro Satz erraten (für "Automatisch" und gemischte Texte)
   const DE_HINTS = new Set('der die das und ist nicht ich du wir sie es ein eine einen mit auf für von zu den dem im auch sich als noch wie aber oder wenn dass wird sind hat habe haben bin kann können werden war mein meine dein nur über mir mich uns euch heute jetzt hier danke vielen'.split(' '));
   const EN_HINTS = new Set('the and is not you we they it a an with on for of to in also as still how but or if that will are has have my your our only about this be i am what can do does were thank thanks welcome today now here very'.split(' '));
-  const LNAME = { de: 'Deutsch', en: 'English' };
+  const LNAME = { get de() { return T('Deutsch'); }, en: 'English' };
   let tokLang = [];
   function detectLangs() {
     tokLang = new Array(tokens.length);
@@ -1194,14 +1262,14 @@
     let cache = null;
     try { cache = await caches.open(MODEL_CACHE); const hit = await cache.match(url); if (hit) return await hit.blob(); } catch {}
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error('Modell-Download fehlgeschlagen (' + resp.status + ')');
+    if (!resp.ok) throw new Error(T('Modell-Download fehlgeschlagen ({0})', resp.status));
     const total = Number(resp.headers.get('content-length')) || 0;
     const reader = resp.body.getReader(); const chunks = []; let got = 0;
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
       chunks.push(value); got += value.length;
-      setStatus('Lade Sprachmodell (' + LNAME[lang] + ', einmalig) … ' +
-        (total ? Math.round(100 * got / total) + ' %' : Math.round(got / 1e6) + ' MB'), false, 'info');
+      setStatus(T('Lade Sprachmodell ({0}, einmalig) … {1}', LNAME[lang],
+        (total ? Math.round(100 * got / total) + ' %' : Math.round(got / 1e6) + ' MB')), false, 'info');
     }
     const blob = new Blob(chunks, { type: 'application/gzip' });
     try { if (cache) await cache.put(url, new Response(blob)); } catch {}
@@ -1213,7 +1281,7 @@
     const pr = (async () => {
       if (!voskLib) { await loadScript('lib/vosk.js'); voskLib = window.Vosk; }
       const blob = await fetchModelBlob(lang);
-      setStatus('Bereite Spracherkennung vor (' + LNAME[lang] + ') …', false, 'info');
+      setStatus(T('Bereite Spracherkennung vor ({0}) …', LNAME[lang]), false, 'info');
       const blobUrl = URL.createObjectURL(blob);
       const m = await voskLib.createModel(blobUrl);
       URL.revokeObjectURL(blobUrl);
@@ -1241,7 +1309,7 @@
       await getStream(recording);
     } catch (e) {
       listening = false; updateMic();
-      setStatus('Kein Zugriff aufs Mikrofon (' + e.name + '). ' + (/iPhone|iPad/.test(navigator.userAgent) ? 'In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.' : 'Im Browser links in der Adresszeile aufs Mikrofon-/Schloss-Symbol klicken und erlauben. Am Mac außerdem: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon → Browser einschalten, dann Browser neu starten.'), false, true);
+      setStatus(T('Kein Zugriff aufs Mikrofon ({0}). ', e.name) + (/iPhone|iPad/.test(navigator.userAgent) ? T('In Safari: „aA“ → Website-Einstellungen → Mikrofon → Erlauben.') : T('Im Browser links in der Adresszeile aufs Mikrofon-/Schloss-Symbol klicken und erlauben. Am Mac außerdem: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon → Browser einschalten, dann Browser neu starten.')), false, true);
       return;
     }
     // Firefox/Desktop: resume() kann ewig hängen → nicht blockieren, nur kurz warten und erneut anstoßen
@@ -1250,7 +1318,7 @@
     if (!listening) { stopAudio(); return; }
     const langs = neededLangs();
     try { await ensureModels(langs); }
-    catch (e) { listening = false; updateMic(); stopAudio(); setStatus('Fehler: ' + e.message, false, true); return; }
+    catch (e) { listening = false; updateMic(); stopAudio(); setStatus(T('Fehler: {0}', e.message), false, true); return; }
     if (!listening) { stopAudio(); return; }
 
     recognizers = langs.map(lang => {
@@ -1265,7 +1333,7 @@
       });
       return r;
     });
-    setStatus('Hört zu … (' + langLabel(langs) + ')', true);
+    setStatus(T('Hört zu … ({0})', langLabel(langs)), true);
     startMicCheck();
     if (useFb) startFallback(); else wireAudio();
   }
@@ -1300,16 +1368,16 @@
     micCheckTimer = setTimeout(() => {
       // Live-Audio läuft nicht (z. B. Firefox am Mac) → Ersatzweg über Aufnahme-Schnipsel
       if (!listening || S.engine !== 'vosk' || audioStats.chunks || !audioCtx || audioCtx.state === 'running') return;
-      if (startFallback()) setStatus('Hört zu … (Ersatzmodus)', true);
+      if (startFallback()) setStatus(T('Hört zu … (Ersatzmodus)'), true);
     }, 2000);
     micCheckTimer2 = setTimeout(() => {
       if (!listening || S.engine !== 'vosk') return;
       if (!audioStats.chunks) {
         if (audioCtx) audioCtx.resume().catch(() => {});
         audioBlocked = 1;
-        setStatus('Der Browser liefert kein Audio. Klicke auf „OK“, um es noch einmal zu versuchen.' + audioDiag(), false, true);
+        setStatus(T('Der Browser liefert kein Audio. Klicke auf „OK“, um es noch einmal zu versuchen.') + audioDiag(), false, true);
       } else if (audioStats.peak < 0.0005 && !/iPhone|iPad|Android/.test(navigator.userAgent)) {
-        setStatus('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.' + audioDiag(), false, true);
+        setStatus(T('Kein Ton vom Mikrofon. Am Mac: Systemeinstellungen → Ton → Eingabe → richtiges Mikrofon wählen und Eingangslautstärke hochziehen.') + audioDiag(), false, true);
       }
     }, 6000);
   }
@@ -1423,10 +1491,10 @@
       audioBlocked = 2; const before = audioStats.chunks;
       setTimeout(() => {
         if (!listening) return;
-        if (audioStats.chunks > before) { audioBlocked = 0; setStatus('Hört zu …', true); return; }
+        if (audioStats.chunks > before) { audioBlocked = 0; setStatus(T('Hört zu …'), true); return; }
         setStatus((/Firefox/.test(navigator.userAgent)
-          ? 'Firefox blockiert das Audio. Links in der Adresszeile aufs Symbol (Schloss/Zahnrad) klicken → „Automatische Wiedergabe“ → „Audio und Video erlauben“, dann die Seite neu laden. Alternativ Safari oder Chrome nutzen.'
-          : 'Der Browser blockiert das Audio. In den Website-Einstellungen „Ton/Autoplay erlauben“, dann die Seite neu laden.') + audioDiag(), false, true);
+          ? T('Firefox blockiert das Audio. Links in der Adresszeile aufs Symbol (Schloss/Zahnrad) klicken → „Automatische Wiedergabe“ → „Audio und Video erlauben“, dann die Seite neu laden. Alternativ Safari oder Chrome nutzen.')
+          : T('Der Browser blockiert das Audio. In den Website-Einstellungen „Ton/Autoplay erlauben“, dann die Seite neu laden.')) + audioDiag(), false, true);
       }, 2500);
     }
   }
@@ -1446,13 +1514,13 @@
   /* --- Engine 2: System-Spracherkennung (Safari/Chrome) --- */
   let rec = null, restartTimer = null;
   function startSystem() {
-    if (!SR) { listening = false; updateMic(); setStatus('Dieser Browser hat keine System-Spracherkennung – bitte „Eigene, offline“ wählen.', false, true); return; }
+    if (!SR) { listening = false; updateMic(); setStatus(T('Dieser Browser hat keine System-Spracherkennung – bitte „Eigene, offline“ wählen.'), false, true); return; }
     rec = new SR();
     rec.lang = scriptLang() === 'en' ? 'en-US' : 'de-DE';
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.onstart = () => setStatus('Hört zu …', true);
+    rec.onstart = () => setStatus(T('Hört zu …'), true);
     rec.onresult = e => {
       let t = '';
       for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
@@ -1461,16 +1529,16 @@
     rec.onerror = e => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         listening = false; updateMic();
-        setStatus('[' + e.error + '] System-Spracherkennung blockiert – bitte in den Einstellungen „Eigene, offline“ wählen.', false, true);
+        setStatus(T('[{0}] System-Spracherkennung blockiert – bitte in den Einstellungen „Eigene, offline“ wählen.', e.error), false, true);
       } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        setStatus('Fehler: ' + e.error, false, true);
+        setStatus(T('Fehler: {0}', e.error), false, true);
       }
     };
     rec.onend = () => {
       $('dot').classList.remove('live');
       if (listening) { clearTimeout(restartTimer); restartTimer = setTimeout(() => { if (listening) startSystem(); }, 200); }
     };
-    try { rec.start(); } catch (err) { setStatus('Start fehlgeschlagen: ' + err.message, false, true); }
+    try { rec.start(); } catch (err) { setStatus(T('Start fehlgeschlagen: {0}', err.message), false, true); }
   }
 
   function startListening() {
@@ -1481,7 +1549,7 @@
     listening = false; clearTimeout(restartTimer);
     if (rec) { try { rec.stop(); } catch {} rec = null; }
     stopAudio();
-    updateMic(); setStatus('Pausiert.', false);
+    updateMic(); setStatus(T('Pausiert.'), false);
   }
 
   /* ---------- Auto-scroll mode ---------- */
@@ -1505,10 +1573,10 @@
     $('rec').textContent = recording ? '■ ' + fmtTime(Date.now() - recStart) : '⏺ Video';
   }
   async function startRecording() {
-    if (!window.MediaRecorder) throw new Error('Videoaufnahme wird von diesem Browser nicht unterstützt.');
+    if (!window.MediaRecorder) throw new Error(T('Videoaufnahme wird von diesem Browser nicht unterstützt.'));
     let st;
     try { st = await getStream(true); }
-    catch (e) { throw new Error('Kein Zugriff auf die Kamera (' + e.name + '). In Safari: „aA“ → Website-Einstellungen → Kamera und Mikrofon → Erlauben.'); }
+    catch (e) { throw new Error(T('Kein Zugriff auf die Kamera ({0}). In Safari: „aA“ → Website-Einstellungen → Kamera und Mikrofon → Erlauben.', e.name)); }
     if (!recording) return;
     const pv = $('preview');
     pv.srcObject = st; pv.classList.toggle('front', S.camera !== 'back'); $('pvwrap').hidden = !S.showPreview; placePreview();
@@ -1526,7 +1594,7 @@
   function stopRecording() {
     recording = false; clearInterval(recTimer); updateRec();
     if (recorder && recorder.state !== 'inactive') recorder.stop(); else finishRecording(null);
-    if (S.mode === 'auto') { autoRun = false; updateMic(); setStatus('Pausiert.', false); }
+    if (S.mode === 'auto') { autoRun = false; updateMic(); setStatus(T('Pausiert.'), false); }
     else if (listening) stopListening();
     else { releaseStream(); }
   }
@@ -1559,11 +1627,11 @@
   };
   $('saveShare').onclick = async () => {
     try { await navigator.share({ files: [lastVideo], title: lastVideo.name }); lastSaved = true; $('savebox').hidden = true; }
-    catch (e) { if (e.name !== 'AbortError') setStatus('Teilen fehlgeschlagen: ' + e.message, false, true); }
+    catch (e) { if (e.name !== 'AbortError') setStatus(T('Teilen fehlgeschlagen: {0}', e.message), false, true); }
   };
   $('saveDl').addEventListener('click', () => { lastSaved = true; });
   $('saveDrop').onclick = async () => {
-    if (!lastSaved && !await askYes('Video wirklich verwerfen?', 'Verwerfen')) return;
+    if (!lastSaved && !await askYes(T('Video wirklich verwerfen?'), T('Verwerfen'))) return;
     lastVideo = null; if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = null; }
     $('savebox').hidden = true;
   };
@@ -1609,14 +1677,14 @@
   function updateMic() {
     const on = running();
     $('mic').classList.toggle('on', on);
-    $('mic').textContent = on ? 'Stopp' : 'Start';
+    $('mic').textContent = on ? T('Stopp') : 'Start';
     if (on) keepAwake();
   }
   $('mic').onclick = () => {
     if (S.mode === 'auto') {
       autoRun = !autoRun; lastT = 0;
       if (autoRun) requestAnimationFrame(autoTick);
-      setStatus(autoRun ? 'Auto-Scroll läuft' : 'Pausiert.', autoRun);
+      setStatus(autoRun ? T('Auto-Scroll läuft') : T('Pausiert.'), autoRun);
       updateMic();
     } else listening ? stopListening() : startListening();
   };
@@ -1634,11 +1702,11 @@
   function setWidth(w) {
     S.width = Math.max(30, Math.min(100, w)); $('width').value = S.width; showVals(); applyStyle(); save();
     setPos(pos, true);
-    if (!listening && !autoRun) setStatus('\u200ETextbreite ' + S.width + ' %\u200E');
+    if (!listening && !autoRun) setStatus('\u200E' + T('Textbreite {0} %', S.width) + '\u200E');
   }
   $('ringBtn').onclick = () => {
     S.ring = ((S.ring || 0) + 1) % (RING_STEPS + 1); applyRing(); save();
-    if (!listening && !autoRun) setStatus('Ringlicht: ' + RING_NAMES[S.ring] + (S.ring ? ' – Tipp: Bildschirmhelligkeit auf Maximum' : ''));
+    if (!listening && !autoRun) setStatus(T('Ringlicht: {0}', T(RING_NAMES_DE[S.ring])) + (S.ring ? T(' – Tipp: Bildschirmhelligkeit auf Maximum') : ''));
   };
   $('narrow').onclick = () => setWidth(S.width - 8);
   $('wide').onclick = () => setWidth(S.width + 8);
@@ -1646,7 +1714,7 @@
   $('back').onclick = async () => {
     if (recording) stopRecording();
     if (lastVideo && !lastSaved) {
-      if (!await askYes('Das letzte Video ist noch nicht gesichert und geht verloren. Trotzdem zurück?', 'Zurück')) { $('savebox').hidden = false; return; }
+      if (!await askYes(T('Das letzte Video ist noch nicht gesichert und geht verloren. Trotzdem zurück?'), T('Zurück'))) { $('savebox').hidden = false; return; }
       lastVideo = null; $('savebox').hidden = true;
     }
     stopListening(); autoRun = false; releaseAwake();
@@ -1666,7 +1734,7 @@
     $('bar').classList.remove('hide');
     applyStyle(); build(); pos = 0; setPos(0, true);
     if (S.mode === 'auto') stage.scrollTop = 0;
-    setStatus(S.mode === 'auto' ? 'Auto-Scroll – tippe auf „Start“.' : 'Bereit – tippe auf „Start“ und fang an zu sprechen.');
+    setStatus(S.mode === 'auto' ? T('Auto-Scroll – tippe auf „Start“.') : T('Bereit – tippe auf „Start“ und fang an zu sprechen.'));
     updateMic();
     // Sprachmodell schon vorab laden, damit „Start“ sofort zuhört
     if (S.mode === 'voice' && S.engine === 'vosk') {
@@ -1675,8 +1743,8 @@
       requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
         if ($('prompter').hidden) return;
         ensureModels(langs).then(() => {
-          if (!listening) setStatus('Bereit (' + langLabel(langs) + ') – tippe auf „Start“ und fang an zu sprechen.');
-        }, e => setStatus('Fehler beim Laden: ' + e.message, false, true));
+          if (!listening) setStatus(T('Bereit ({0}) – tippe auf „Start“ und fang an zu sprechen.', langLabel(langs)));
+        }, e => setStatus(T('Fehler beim Laden: {0}', e.message), false, true));
       }, 700)));
     }
   };
