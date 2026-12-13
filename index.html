@@ -15,7 +15,7 @@
 <style>
   :root {
     --bg: #000; --fg: #f2f2f2; --dim: #5c5c5c; --accent: #5fd6c4; --acc: 95, 214, 196; --panel: #141414; --line: #2a2a2a;
-    --font: 44px; --width: 92%; --readline: 30%;
+    --font: 44px; --width: 92%; --readline: 12%;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
@@ -125,16 +125,17 @@
   #marker::after { content: ""; position: absolute; left: 22px; right: 0; top: 0; border-top: 1px dashed rgba(var(--acc), .25); }
   .fade-top, .fade-bot { position: absolute; left: var(--ri); right: var(--ri); pointer-events: none; }
   .fade-top { margin-top: var(--ri); } .fade-bot { margin-bottom: var(--ri); }
-  .fade-top { top: 0; height: 14%; background: linear-gradient(var(--bg), transparent); }
-  .fade-bot { bottom: 0; height: 18%; background: linear-gradient(transparent, var(--bg)); }
+  .fade-top { top: 0; height: 4%; background: linear-gradient(var(--bg), transparent); }
+  .fade-bot { bottom: 0; height: 30%; background: linear-gradient(transparent, var(--bg)); }
 
-  #bar { position: absolute; left: var(--ri); right: var(--ri); top: var(--ri); padding: calc(8px + env(safe-area-inset-top)) 10px 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(20,20,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .3s, transform .3s; z-index: 5; }
-  #bar.hide { opacity: 0; transform: translateY(-100%); pointer-events: none; }
+  #bar { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(20,20,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .3s, transform .3s; z-index: 5; }
+  #bar.hide { opacity: 0; transform: translateY(100%); pointer-events: none; }
   #bar button { background: #262626; border: 1px solid #333; border-radius: 10px; min-width: 44px; height: 44px; padding: 0 12px; font-size: 16px; cursor: pointer; }
   #bar .spacer { flex: 1; }
   #mic.on { background: #c62828; border-color: #e53935; }
   #mic.on::before { content: "● "; }
-  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: var(--ri); padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: calc(var(--ri) + var(--barh, 0px)); padding: 6px 14px 6px; transition: bottom .3s; font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #bar.hide ~ #status { bottom: var(--ri); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
   #heard { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; flex: 1; }
@@ -143,7 +144,7 @@
     background: #3a1712; border: 2px solid #ff7a66; color: #ffe1dc; border-radius: 16px; padding: 20px 22px; font-size: 18px; line-height: 1.4; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
   #alert button { margin-top: 14px; font-size: 16px; padding: 8px 18px; border-radius: 10px; border: 0; background: #ff7a66; color: #000; font-weight: 600; }
   #rec.on { background: #c62828; border-color: #e53935; }
-  #pvwrap { position: absolute; right: 10px; bottom: calc(34px + env(safe-area-inset-bottom)); width: 24%; max-width: 200px; z-index: 7; touch-action: none; cursor: grab; }
+  #pvwrap { position: absolute; right: 10px; bottom: calc(var(--barh, 0px) + 40px); width: 24%; max-width: 200px; z-index: 7; touch-action: none; cursor: grab; }
   #preview { display: block; width: 100%; border-radius: 12px; border: 2px solid #c62828; background: #111; object-fit: cover; opacity: .9; pointer-events: none; }
   #preview.front { transform: scaleX(-1); }
   #pvwrap .hint { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 10px; color: #888; pointer-events: none; }
@@ -171,7 +172,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v59</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v60</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -210,7 +211,7 @@
         <option value="auto">Auto-Scroll (feste Geschwindigkeit)</option>
       </select>
     </label>
-    <label>Sprache
+    <label hidden>Sprache
       <select id="lang">
         <option value="de">Deutsch</option>
         <option value="en">English</option>
@@ -230,7 +231,7 @@
       <input type="range" id="width" min="30" max="100" step="2">
     </label>
     <label>Lesezeile (von oben) <span class="val" id="lineVal"></span>
-      <input type="range" id="readline" min="15" max="60" step="1">
+      <input type="range" id="readline" min="5" max="60" step="1">
     </label>
     <label>Auto-Scroll-Tempo <span class="val" id="speedVal"></span>
       <input type="range" id="speed" min="10" max="200" step="5">
@@ -385,7 +386,7 @@
   const SAMPLE_EN = "Welcome to my teleprompter. [smile]\n\nThis text moves on automatically while I speak. When I pause, it simply stays where it is.\n\nSo I can talk quite naturally without worrying about the speed. If I misspeak or skip a word, the prompter still finds the right place.\n\nThanks for watching!";
   const DEFAULTS = {
     text: UI.lang === 'en' ? SAMPLE_EN : SAMPLE_DE,
-    mode: 'voice', lang: UI.lang === 'en' ? 'en' : 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 2.4, ringV: 5, font: 44, width: 92, readline: 30, speed: 50, mirror: false
+    mode: 'voice', lang: UI.lang === 'en' ? 'en' : 'de', engine: 'vosk', camera: 'front', showPreview: true, ring: 0, ringColor: 'warm', ringWidth: 2.4, ringV: 5, font: 44, width: 92, readline: 12, speed: 50, mirror: false, rlv: 2
   };
   let S = Object.assign({}, DEFAULTS);
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
@@ -393,6 +394,9 @@
   if (!['vosk', 'system'].includes(S.engine)) S.engine = 'vosk';
   if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
   if (S.ringV !== 5) { S.ringWidth = 2.4; S.ringV = 5; }   // neuer Standard-Ring
+  // Leiste ist jetzt unten → Leselinie nach oben an die Kamera holen (einmalig)
+  function migrateRl(o) { if (o.rlv !== 2) { if (!(o.readline < 25)) o.readline = 12; o.rlv = 2; } return o; }
+  migrateRl(S);
   // Projekte: mehrere Texte mit eigenen Einstellungen. S ist immer das aktuelle Projekt.
   const PSTORE = STORE + '.projects';
   let P = null;
@@ -410,7 +414,7 @@
     } catch {}
   };
   // aktuelles Projekt beim Start laden (falls die zuletzt gespeicherten Einstellungen zu einem anderen gehören)
-  Object.assign(S, DEFAULTS, curProj().data);
+  migrateRl(Object.assign(S, DEFAULTS, curProj().data));
 
   /* ---------- Editor bindings ---------- */
   const fields = ['mode', 'lang', 'engine', 'camera', 'ringColor', 'ringWidth', 'font', 'width', 'readline', 'speed'];
@@ -819,7 +823,7 @@
   function loadProject(id) {
     save();                                   // aktuelles sichern
     P.cur = id;
-    S = Object.assign({}, DEFAULTS, curProj().data);
+    S = migrateRl(Object.assign({}, DEFAULTS, curProj().data));
     $('script').value = S.text;
     fields.forEach(f => { $(f).value = S[f]; });
     $('mirror').checked = !!S.mirror;
@@ -852,7 +856,7 @@
     P.list = P.list.filter(x => x.id !== P.cur);
     if (!P.list.length) P.list.push({ id: newId(), name: T('Mein Text'), data: Object.assign({}, DEFAULTS) });
     P.cur = P.list[0].id;
-    S = Object.assign({}, DEFAULTS, curProj().data);
+    S = migrateRl(Object.assign({}, DEFAULTS, curProj().data));
     loadProject(P.cur);
   });
   fillProjSel();
@@ -866,7 +870,6 @@
     const ta = $('script');
     if (ta.value === SAMPLE_DE || ta.value === SAMPLE_EN) {
       ta.value = l === 'en' ? SAMPLE_EN : SAMPLE_DE; S.text = ta.value;
-      S.lang = l; $('lang').value = l;
     }
     if (curProj().name === 'Mein Text' || curProj().name === 'My text') curProj().name = T('Mein Text');
     DEFAULTS.text = l === 'en' ? SAMPLE_EN : SAMPLE_DE;
@@ -1268,10 +1271,19 @@
     }
     for (const p of pending) for (const i of p) tokLang[i] = prev || 'de';
   }
-  function neededLangs() { return S.lang === 'mixed' ? ['de', 'en'] : [S.lang === 'en' ? 'en' : 'de']; }
+  // Erkennungssprache automatisch aus dem Text: reiner Text → nur ein Modell (beste Qualität),
+  // nur wenn wirklich beide Sprachen nennenswert vorkommen → beide Modelle parallel.
+  function langCounts() { const n = { de: 0, en: 0 }; tokLang.forEach(x => { if (x) n[x]++; }); return n; }
+  function neededLangs() {
+    const n = langCounts(), total = n.de + n.en;
+    if (!total) return [UI.lang === 'en' ? 'en' : 'de'];
+    const min = Math.max(8, total * 0.12);
+    const out = ['de', 'en'].filter(l => n[l] >= min);
+    if (!out.length) out.push(n.en > n.de ? 'en' : 'de');
+    return out;
+  }
   function scriptLang() {   // Hauptsprache (für System-Erkennung)
-    if (S.lang !== 'mixed') return neededLangs()[0];
-    const n = { de: 0, en: 0 }; tokLang.forEach(x => n[x]++);
+    const n = langCounts();
     return n.en > n.de ? 'en' : 'de';
   }
   const langLabel = langs => langs.map(l => LNAME[l]).join(' + ');
@@ -1799,6 +1811,9 @@
     $('bar').classList.toggle('hide');
   });
 
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    $('prompter').style.setProperty('--barh', $('bar').offsetHeight + 'px');
+  }).observe($('bar'));
   $('go').onclick = () => {
     if (/<br\s*\/?>/i.test($('script').value)) $('script').value = fixBr($('script').value);
     S.text = $('script').value; save();
