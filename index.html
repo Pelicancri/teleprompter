@@ -157,7 +157,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v53</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v54</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -714,7 +714,7 @@
   }
   function insertImported(txt, at) {
     const ta = $('script');
-    txt = txt.replace(/\n{3,}/g, '\n\n').trim();
+    txt = fixBr(txt).replace(/\n{3,}/g, '\n\n').trim();
     if (!txt) return;
     if (ta.value.trim() === '' || ta.value === SAMPLE_DE || ta.value === SAMPLE_EN) ta.value = txt;           // leer oder Beispieltext → ersetzen
     else {
@@ -765,6 +765,7 @@
       const area = $('pdlgArea');
       let txt = null; try { txt = htmlToMarked(area.innerHTML); } catch {}
       if (!txt) txt = area.innerText.replace(/\n{3,}/g, '\n\n').trim();
+      txt = fixBr(txt);
       if (!txt) return;
       const ta = $('script'), [a, b] = pasteAt || [ta.value.length, ta.value.length];
       const pre = ta.value.slice(0, a), post = ta.value.slice(b);
@@ -774,11 +775,18 @@
       closePaste();
     }, 60);
   });
+  // „<br>“ als Text (kommt z. B. über die gemeinsame Zwischenablage Mac → iPhone) → echter Zeilenumbruch
+  const fixBr = t => t.replace(/[ \t]*<br\s*\/?>[ \t]*/gi, '\n').replace(/&nbsp;/g, ' ');
   $('script').addEventListener('paste', e => {
     const cd = e.clipboardData; if (!cd) return;
-    const html = cd.getData('text/html'); if (!html) return;
-    let txt = null; try { txt = htmlToMarked(html); } catch {}
-    if (!txt) return;                       // keine Formatierung → normales Einfügen
+    const html = cd.getData('text/html');
+    let txt = null; try { if (html) txt = htmlToMarked(html); } catch {}
+    if (!txt) {                             // keine Formatierung → normales Einfügen, außer es steckt „<br>“ im Text
+      const plain = cd.getData('text/plain');
+      if (!plain || !/<br\s*\/?>/i.test(plain)) return;
+      txt = plain;
+    }
+    txt = fixBr(txt);
     e.preventDefault();
     const ta = $('script');
     ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end');
@@ -1765,6 +1773,7 @@
   });
 
   $('go').onclick = () => {
+    if (/<br\s*\/?>/i.test($('script').value)) $('script').value = fixBr($('script').value);
     S.text = $('script').value; save();
     $('editor').hidden = true; $('prompter').hidden = false;
     $('bar').classList.remove('hide');
