@@ -132,9 +132,10 @@
   #bar.hide { opacity: 0; transform: translateY(100%); pointer-events: none; }
   #bar button { background: #262626; border: 1px solid #333; border-radius: 10px; min-width: 44px; height: 44px; padding: 0 12px; font-size: 16px; cursor: pointer; }
   #bar .spacer { flex: 1; }
+  @media (max-width: 500px) { #bar { gap: 5px; padding-left: 8px; padding-right: 8px; } #bar button { min-width: 40px; height: 42px; padding: 0 9px; font-size: 15px; } #bar .spacer { flex-basis: 100%; height: 0; } }
   #mic.on { background: #c62828; border-color: #e53935; }
   #mic.on::before { content: "● "; }
-  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: calc(var(--ri) + var(--barh, 0px)); padding: 6px 14px 6px; transition: bottom .3s; font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+  #status { position: absolute; left: var(--ri); right: var(--ri); bottom: calc(var(--ri) + var(--barh, 0px)); padding: 6px 14px 6px; transition: bottom .3s; background: rgba(20,20,20,.88); font-size: 13px; color: #9a9a9a; display: flex; gap: 10px; z-index: 5; pointer-events: none; }
   #bar.hide ~ #status { bottom: var(--ri); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   #status .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; margin-top: 4px; flex: none; }
   #status .dot.live { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
@@ -172,7 +173,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v63</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v64</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -394,7 +395,8 @@
   if (!(S.ring >= 0 && S.ring <= 3)) S.ring = 0;
   if (S.ringV !== 5) { S.ringWidth = 2.4; S.ringV = 5; }   // neuer Standard-Ring
   // Leiste ist jetzt unten → Leselinie nach oben an die Kamera holen (einmalig)
-  function migrateRl(o) { if (o.rlv !== 2) { if (!(o.readline < 25)) o.readline = 12; o.rlv = 2; } return o; }
+  // (Kennzeichen 3: v60 hatte versehentlich „2“ gespeichert, ohne die Linie zu verschieben)
+  function migrateRl(o) { if (o.rlv !== 3) { if (!(o.readline < 25)) o.readline = 12; o.rlv = 3; } return o; }
   migrateRl(S);
   // Projekte: mehrere Texte mit eigenen Einstellungen. S ist immer das aktuelle Projekt.
   const PSTORE = STORE + '.projects';
@@ -1271,9 +1273,6 @@
     }
     for (const p of pending) for (const i of p) tokLang[i] = prev || 'de';
   }
-  // Erkennungssprache automatisch aus dem Text: reiner Text → nur ein Modell (beste Qualität),
-  // nur wenn wirklich beide Sprachen nennenswert vorkommen → beide Modelle parallel.
-  function langCounts() { const n = { de: 0, en: 0 }; tokLang.forEach(x => { if (x) n[x]++; }); return n; }
   function neededLangs() { return [S.lang === 'en' ? 'en' : 'de']; }
   function scriptLang() { return neededLangs()[0]; }
   const langLabel = langs => langs.map(l => LNAME[l]).join(' + ');
