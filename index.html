@@ -172,7 +172,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v61</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v62</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -1274,12 +1274,21 @@
   // Erkennungssprache automatisch aus dem Text: reiner Text → nur ein Modell (beste Qualität),
   // nur wenn wirklich beide Sprachen nennenswert vorkommen → beide Modelle parallel.
   function langCounts() { const n = { de: 0, en: 0 }; tokLang.forEach(x => { if (x) n[x]++; }); return n; }
+  // Zwei Modelle gleichzeitig sind für Handys zu viel Speicher (iPhone stürzt ab) → dort nur die Hauptsprache.
+  // Zusätzlich: Ist ein Gerät beim Laden von zwei Modellen schon einmal abgestürzt, künftig auch nur eins.
+  const TWO_KEY = STORE + '.twoModels';
+  try { if (localStorage.getItem(TWO_KEY) === 'loading') localStorage.setItem(TWO_KEY, 'crashed'); } catch {}
+  const UA = navigator.userAgent;
+  const ONE_MODEL_ONLY = /iPhone|iPad|iPod|Android/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1) ||
+    (() => { try { return localStorage.getItem(TWO_KEY) === 'crashed'; } catch { return false; } })();
   function neededLangs() {
     const n = langCounts(), total = n.de + n.en;
     if (!total) return [UI.lang === 'en' ? 'en' : 'de'];
+    const main = n.en > n.de ? 'en' : 'de';
+    if (ONE_MODEL_ONLY) return [main];
     const min = Math.max(8, total * 0.12);
     const out = ['de', 'en'].filter(l => n[l] >= min);
-    if (!out.length) out.push(n.en > n.de ? 'en' : 'de');
+    if (!out.length) out.push(main);
     return out;
   }
   function scriptLang() {   // Hauptsprache (für System-Erkennung)
@@ -1378,7 +1387,10 @@
   async function ensureModels(langs) {
     // nacheinander laden (schont Speicher und Leitung); nicht mehr benötigte Modelle freigeben
     for (const l of Object.keys(models)) if (!langs.includes(l)) { try { models[l].terminate(); } catch {} delete models[l]; delete modelPromises[l]; }
+    const two = langs.length > 1;
+    if (two) try { localStorage.setItem(TWO_KEY, 'loading'); } catch {}
     for (const l of langs) await ensureModel(l);
+    if (two) setTimeout(() => { try { localStorage.setItem(TWO_KEY, 'ok'); } catch {} }, 20000);
     activeLangs = langs.slice();
     return langs.map(l => models[l]);
   }
