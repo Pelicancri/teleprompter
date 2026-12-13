@@ -49,11 +49,17 @@
   #script:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--acc), .25); }
   select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   ::selection { background: rgba(var(--acc), .45); color: #fff; }
-  #fmtbar.kbd span { display: none; }
+  #fmtbar.kbd .fmthint { display: none; }
   #fmtDone { display: none; }
   #selAll { font-size: 15px !important; padding: 0 10px; }
   #fmtbar.kbd #fmtDone { display: block; margin-left: auto; width: auto !important; padding: 0 14px; background: var(--accent) !important; color: #000 !important; border: 0 !important; font-weight: 700; }
-  #fmtbar span { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
+  #fmtbar .fmthint { color: #888; font-size: 13px; align-self: center; margin-left: 4px; }
+  /* beim Bearbeiten (Tastatur offen): kompakter, damit alles in eine Zeile passt */
+  #fmtbar.kbd { gap: 6px; padding: 8px 10px; }
+  #fmtbar.kbd button { min-width: 40px; flex: none; }
+  #fmtbar.kbd #fmtDone { flex: none; white-space: nowrap; padding: 0 12px; }
+  @media (max-width: 440px) { #fmtbar.kbd .dtxt { display: none; } #fmtbar.kbd #fmtDone { min-width: 48px; font-size: 20px; } }
+  @media (max-width: 330px) { #fmtbar.kbd button { min-width: 34px; } #fmtbar.kbd { gap: 4px; padding: 8px 6px; } }
   .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
   .settings label { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #aaa; }
   .settings label.row { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -158,7 +164,7 @@
 
 <section id="editor">
   <div id="topbar">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v55</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v56</small></h1>
     <div id="flags">
       <button type="button" data-ui="de" aria-label="Deutsch"><svg viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
       <button type="button" data-ui="en" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="ukc"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukc)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg></button>
@@ -178,8 +184,8 @@
     <button type="button" class="fs" data-m="~~" title="Durchgestrichen (⌘⇧X)">S</button>
     <button type="button" class="kw" data-m="==" title="Schlüsselwort (⌘K): sagst du es, springt der Text dorthin" aria-label="Schlüsselwort"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style="vertical-align:middle"><circle cx="7.5" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 12h10M18 12v4M21 12v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     <button type="button" id="selAll" title="Ganzen Text auswählen">Alles</button>
-    <span>Text markieren, dann tippen</span>
-    <button type="button" id="fmtDone" aria-label="Fertig">✓ Fertig</button>
+    <span class="fmthint">Text markieren, dann tippen</span>
+    <button type="button" id="fmtDone" aria-label="Fertig">✓<span class="dtxt"> Fertig</span></button>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
   <div id="importRow">
