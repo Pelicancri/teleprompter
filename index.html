@@ -62,7 +62,13 @@
   #backup .hint { margin: 0 2px; }
   #bkMsg { color: var(--accent); }
   #dlg { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.6); display: flex; align-items: flex-start; justify-content: center; padding: max(60px, env(safe-area-inset-top)) 16px 16px; }
-  #dlg[hidden] { display: none; }
+  #dlg[hidden], #pdlg[hidden] { display: none; }
+  #pdlg { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.6); display: flex; align-items: flex-start; justify-content: center; padding: max(60px, env(safe-area-inset-top)) 16px 16px; }
+  #pdlgBox { width: 100%; max-width: 480px; background: #1c1c1e; border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; color: #fff; }
+  #pdlgText { font-size: 16px; line-height: 1.4; }
+  #pdlgArea { min-height: 120px; max-height: 40vh; overflow: auto; border-radius: 10px; border: 1px solid var(--accent); background: #000; color: #fff; font-size: 17px; padding: 12px; -webkit-user-select: text; user-select: text; }
+  #pdlgArea:empty::before { content: 'Hier einfügen …'; color: #666; }
+  #pasteRich { height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font-size: 15px; cursor: pointer; }
   #dlgBox { width: 100%; max-width: 420px; background: #1c1c1e; border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; color: #fff; }
   #dlgText { font-size: 17px; line-height: 1.35; }
   #dlgInput { height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #000; color: #fff; font-size: 17px; padding: 0 12px; }
@@ -141,7 +147,7 @@
 <body>
 
 <section id="editor">
-  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v48</small></h1>
+  <h1><img src="icons/pelican.svg" alt="" class="pelican">PelicanPrompter <small>folgt deiner Stimme · v49</small></h1>
   <div id="projbar">
     <select id="projSel" title="Projekt wählen"></select>
     <button type="button" id="projNew" title="Neues Projekt" aria-label="Neues Projekt">＋</button>
@@ -159,6 +165,7 @@
     <button type="button" id="fmtDone" aria-label="Fertig">✓ Fertig</button>
   </div>
   <textarea id="script" spellcheck="true" placeholder="Hier deinen Text einfügen …"></textarea>
+  <button type="button" id="pasteRich">📋 Formatiert einfügen (aus Pages, Word …)</button>
   <p class="hint">Tipp: Text in [eckigen Klammern] wird als Regieanweisung angezeigt und beim Mitlesen übersprungen. Formatierung: **fett**, *kursiv*, ~~durchgestrichen~~, ==Schlüsselwort== – im Prompter erscheint sie ohne Zeichen. Durchgestrichenes wird übersprungen; sagst du ein Schlüsselwort, springt der Text direkt dorthin. Kopierst du Text aus Pages, Word, Notizen o. Ä. hinein, bleibt die Formatierung erhalten – <u>Unterstrichenes</u> wird zum Schlüsselwort.</p>
   <div class="settings">
     <label>Modus
@@ -224,6 +231,13 @@
   </div>
 </section>
 
+<div id="pdlg" hidden>
+  <div id="pdlgBox">
+    <div id="pdlgText">Halte in das Feld gedrückt und tippe auf <b>„Einfügen“</b>. Fett, kursiv, durchgestrichen und unterstrichen (→ Schlüsselwort) werden übernommen.</div>
+    <div id="pdlgArea" contenteditable="true"></div>
+    <div id="dlgBtns"><button type="button" id="pdlgNo">Abbrechen</button></div>
+  </div>
+</div>
 <div id="dlg" hidden>
   <form id="dlgBox" method="dialog">
     <div id="dlgText"></div>
@@ -398,6 +412,32 @@
     out = out.replace(/\n +/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
     return found ? out : null;
   }
+  // Formatiert einfügen über ein Feld, das Formatierung annimmt (das iPhone liefert sie ins Textfeld oft nicht)
+  let pasteAt = null;
+  $('pasteRich').addEventListener('click', () => {
+    const ta = $('script');
+    pasteAt = [ta.selectionStart, ta.selectionEnd];
+    if (document.activeElement !== ta) pasteAt = [ta.value.length, ta.value.length];
+    const area = $('pdlgArea'); area.innerHTML = '';
+    $('pdlg').hidden = false;
+    setTimeout(() => area.focus(), 50);
+  });
+  const closePaste = () => { $('pdlg').hidden = true; $('pdlgArea').innerHTML = ''; };
+  $('pdlgNo').addEventListener('click', closePaste);
+  $('pdlgArea').addEventListener('paste', () => {
+    setTimeout(() => {                                   // erst einfügen lassen, dann auslesen
+      const area = $('pdlgArea');
+      let txt = null; try { txt = htmlToMarked(area.innerHTML); } catch {}
+      if (!txt) txt = area.innerText.replace(/\n{3,}/g, '\n\n').trim();
+      if (!txt) return;
+      const ta = $('script'), [a, b] = pasteAt || [ta.value.length, ta.value.length];
+      const pre = ta.value.slice(0, a), post = ta.value.slice(b);
+      const sep = pre && !/\n$/.test(pre) ? '\n\n' : '';
+      ta.value = pre + sep + txt + post;
+      S.text = ta.value; save();
+      closePaste();
+    }, 60);
+  });
   $('script').addEventListener('paste', e => {
     const cd = e.clipboardData; if (!cd) return;
     const html = cd.getData('text/html'); if (!html) return;
